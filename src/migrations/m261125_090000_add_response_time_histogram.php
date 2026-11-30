@@ -13,8 +13,6 @@ namespace digitalastronaut\craftharbour\migrations;
 
 use craft\db\Migration;
 
-use digitalastronaut\craftharbour\helpers\Table;
-
 /**
  * Class m261125_090000_add_response_time_histogram
  *
@@ -23,6 +21,13 @@ use digitalastronaut\craftharbour\helpers\Table;
  * integer column per bin in Bouy's `ResponseTimeService::BIN_EDGES_MS`,
  * so Harbour can render a response-time percentile chart from data it
  * already pulls via `PollingService::pollResponseTimes()`.
+ *
+ * Referenced here by raw table name rather than a `Table::` constant —
+ * the constant was removed from `Table.php` once
+ * `m261125_110000_drop_response_time_buckets` dropped this table, and a
+ * `Table::` reference here would leave this migration unable to run
+ * (undefined constant) on a fresh install replaying full history from
+ * scratch.
  *
  * @author      Digitalastronaut
  * @package     Harbour
@@ -38,7 +43,7 @@ class m261125_090000_add_response_time_histogram extends Migration {
 
     public function safeUp(): bool {
         for ($i = 0; $i < self::BIN_COUNT; $i++) {
-            $this->addColumn(Table::HARBOUR_MONITOR_RESPONSE_TIME_BUCKETS, "bin{$i}Count", $this->integer()->notNull()->defaultValue(0));
+            $this->addColumn('{{%harbour_monitor_response_time_buckets}}', "bin{$i}Count", $this->integer()->notNull()->defaultValue(0));
         }
 
         return true;
@@ -46,7 +51,7 @@ class m261125_090000_add_response_time_histogram extends Migration {
 
     public function safeDown(): bool {
         for ($i = 0; $i < self::BIN_COUNT; $i++) {
-            $this->dropColumn(Table::HARBOUR_MONITOR_RESPONSE_TIME_BUCKETS, "bin{$i}Count");
+            $this->dropColumn('{{%harbour_monitor_response_time_buckets}}', "bin{$i}Count");
         }
 
         return true;

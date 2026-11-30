@@ -138,17 +138,19 @@ class DigestService extends Component {
             static fn(array $incident): bool => ($incident['resolutionStatus'] ?? IncidentResolutionStatus::UNRESOLVED) === IncidentResolutionStatus::UNRESOLVED,
         );
 
-        // `url`/`firstSeenLabel` aren't something Bouy's own incident
-        // payload carries (it knows nothing about Harbour's CP routes or
-        // this plugin's own relative-time formatting) — stamped on here
-        // so the email template stays pure presentation and agrees with
-        // the CP's own "Error monitoring" table on what "human format"
-        // means (see `RelativeTime::ago()`'s own docblock).
+        // `url`/`firstSeenLabel`/`lastSeenLabel` aren't something Bouy's
+        // own incident payload carries (it knows nothing about Harbour's
+        // CP routes or this plugin's own relative-time formatting) —
+        // stamped on here so the email template stays pure presentation
+        // and agrees with the CP's own "Error monitoring" table on what
+        // "human format" means (see `RelativeTime::ago()`'s own
+        // docblock).
         return array_values(array_map(
             static fn(array $incident): array => [
                 ...$incident,
                 'url' => UrlHelper::cpUrl("harbour/monitors/{$monitor->id}/incidents/{$incident['fingerprint']}"),
                 'firstSeenLabel' => RelativeTime::ago($incident['firstOccurredAt'] ?? null),
+                'lastSeenLabel' => RelativeTime::ago($incident['lastOccurredAt'] ?? null),
             ],
             $unresolved,
         ));

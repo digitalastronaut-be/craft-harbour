@@ -15,11 +15,6 @@
     }
 #}
 
-{# Presentation-only lookups — every color/label *decision* (which status
-   gets which color, how a resolution status reads) is made in
-   `DigestService`/`IncidentResolutionStatus`; these macros just turn the
-   key it hands back into an actual pill. Keeping that split means this
-   template never has to know Harbour's own status vocabulary. #}
 {% macro pill(label, colorKey) %}
     {%- set colors = {
         red: { bg: '#fee2e2', text: '#991b1b' },
@@ -47,10 +42,6 @@
     {%- endif -%}
 {% endmacro %}
 
-{# Macros can't see `_layout.twig`'s own `{% set linkColor %}` — Twig
-   macros are isolated from the calling template's context by design —
-   so this hardcodes the same `#2563eb` (Craft's own CP link color)
-   rather than referencing it. #}
 {% macro monitorLink(monitor) %}<a href="{{ monitor.cpEditUrl() }}" style="color: #2563eb; text-decoration: underline; font-weight: 600;">{{ monitor.title }}</a>{% endmacro %}
 
 {% import _self as digestMacros %}
@@ -92,7 +83,7 @@
                         <tr>
                             <td style="{{ cellStyle }}">{{ digestMacros.monitorLink(row.monitor) }}</td>
                             <td style="{{ cellStyle }}">{{ digestMacros.pill(row.statusLabel, row.statusColorKey) }}</td>
-                            <td style="{{ cellStyle }} color: {{ mutedColor }};">{{ row.monitor.lastError ? row.monitor.lastError|slice(0, 120) : '—' }}</td>
+                            <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ row.monitor.lastError ? (row.monitor.lastError|length > 40 ? row.monitor.lastError|slice(0, 40) ~ '…' : row.monitor.lastError) : '—' }}</td>
                         </tr>
                     {% endfor %}
                 </table>
@@ -192,6 +183,7 @@
                                         <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Exception"|t('harbour') }}</th>
                                         <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Events"|t('harbour') }}</th>
                                         <th style="{{ tableHeaderStyle }} padding-left: 0; white-space: nowrap;">{{ "First seen"|t('harbour') }}</th>
+                                        <th style="{{ tableHeaderStyle }} padding-left: 0; white-space: nowrap;">{{ "Last seen"|t('harbour') }}</th>
                                     </tr>
                                     {% for incident in group.incidents %}
                                         {% set cellStyle = tableCellStyle ~ ' padding-left: 0;' ~ (loop.last ? ' border-bottom: none;' : '') %}
@@ -202,6 +194,7 @@
                                             </td>
                                             <td style="{{ cellStyle }}">{{ incident.occurrenceCount ?? 1 }}</td>
                                             <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ incident.firstSeenLabel }}</td>
+                                            <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ incident.lastSeenLabel }}</td>
                                         </tr>
                                     {% endfor %}
                                 </table>
@@ -239,21 +232,17 @@
                             <td style="padding: 0 16px 12px 16px;">
                                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                                     <tr>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Started"|t('harbour') }}</th>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Ended"|t('harbour') }}</th>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Duration"|t('harbour') }}</th>
                                         <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Detail"|t('harbour') }}</th>
+                                        <th style="{{ tableHeaderStyle }} padding-left: 0; white-space: nowrap;">{{ "Duration"|t('harbour') }}</th>
                                     </tr>
                                     {% for episode in group.episodes %}
                                         {% set cellStyle = tableCellStyle ~ ' padding-left: 0;' ~ (loop.last ? ' border-bottom: none;' : '') %}
                                         <tr>
-                                            <td style="{{ cellStyle }}">{{ episode.startedAt|date('H:i') }}</td>
-                                            <td style="{{ cellStyle }}">{{ episode.endedAt|date('H:i') }}</td>
-                                            <td style="{{ cellStyle }}">{{ digestMacros.duration(episode.durationSeconds) }}</td>
                                             <td style="{{ cellStyle }} color: {{ mutedColor }};">
                                                 {{ episode.failureStage }}{{ episode.httpStatus ? ' (HTTP ' ~ episode.httpStatus ~ ')' : '' }}
                                                 {% if episode.message %}<div style="font-size: 12px; margin-top: 2px;">{{ episode.message|slice(0, 140) }}</div>{% endif %}
                                             </td>
+                                            <td style="{{ cellStyle }} white-space: nowrap;">{{ digestMacros.duration(episode.durationSeconds) }} ({{ episode.startedAt|date('H:i') }} - {{ episode.endedAt|date('H:i') }})</td>
                                         </tr>
                                     {% endfor %}
                                 </table>
@@ -271,7 +260,7 @@
             <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                     <td style="border-radius: 6px; background-color: {{ brandColor }};">
-                        <a href="{{ digest.monitorsUrl }}" style="display: inline-block; padding: 12px 24px; color: #ffffff; text-decoration: underline; font-weight: 600; font-size: 14px; font-family: {{ fontFamily }};">
+                        <a href="{{ digest.monitorsUrl }}" style="display: inline-block; padding: 12px 24px; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 14px; font-family: {{ fontFamily }};">
                             {{ "View all monitors"|t('harbour') }}
                         </a>
                     </td>

@@ -23,6 +23,13 @@ use digitalastronaut\craftharbour\helpers\Table;
  * pings received from Bouy-equipped sites, see `AlertsController` and
  * `MonitorAlert`).
  *
+ * `harbour_monitor_alerts` is referenced here by raw table name rather
+ * than a `Table::` constant — the constant was removed from `Table.php`
+ * once `m261124_160000_replace_alerts_with_incidents_cache` dropped the
+ * table, and a `Table::` reference here would leave this migration
+ * unable to run (undefined constant) on a fresh install replaying full
+ * history from scratch.
+ *
  * @author      Digitalastronaut
  * @package     Harbour
  * @since       v1.0.0-beta
@@ -38,7 +45,7 @@ class m261124_120000_add_monitors extends Migration {
 
     public function safeDown(): bool {
         $this->dropForeignKeys();
-        $this->dropTableIfExists(Table::HARBOUR_MONITOR_ALERTS);
+        $this->dropTableIfExists('{{%harbour_monitor_alerts}}');
         $this->dropTableIfExists(Table::HARBOUR_MONITORS);
 
         return true;
@@ -63,7 +70,7 @@ class m261124_120000_add_monitors extends Migration {
             'uid' => $this->uid(),
         ]);
 
-        $this->createTable(Table::HARBOUR_MONITOR_ALERTS, [
+        $this->createTable('{{%harbour_monitor_alerts}}', [
             'id' => $this->primaryKey(),
 
             'monitorId' => $this->integer()->null(),
@@ -83,21 +90,21 @@ class m261124_120000_add_monitors extends Migration {
      */
     public function createForeignKeys(): void {
         $this->addForeignKey(null, Table::HARBOUR_MONITORS, 'id', Table::ELEMENTS, 'id', 'CASCADE', null);
-        $this->addForeignKey(null, Table::HARBOUR_MONITOR_ALERTS, 'monitorId', Table::HARBOUR_MONITORS, 'id', 'SET NULL', null);
+        $this->addForeignKey(null, '{{%harbour_monitor_alerts}}', 'monitorId', Table::HARBOUR_MONITORS, 'id', 'SET NULL', null);
     }
 
     /**
      * @return void
      */
     public function createIndexes(): void {
-        $this->createIndex(null, Table::HARBOUR_MONITOR_ALERTS, 'monitorId', false);
+        $this->createIndex(null, '{{%harbour_monitor_alerts}}', 'monitorId', false);
     }
 
     /**
      * @return void
      */
     public function dropForeignKeys(): void {
-        $this->dropAllForeignKeysToTable(Table::HARBOUR_MONITOR_ALERTS);
+        $this->dropAllForeignKeysToTable('{{%harbour_monitor_alerts}}');
         $this->dropAllForeignKeysToTable(Table::HARBOUR_MONITORS);
     }
 }
