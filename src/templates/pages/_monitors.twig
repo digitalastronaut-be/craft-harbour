@@ -1,0 +1,29 @@
+{% extends "_layouts/elementindex" %}
+
+{% set selectedSubnavItem = 'monitors' %}
+
+{% set title = "Monitors"|t('harbour') %}
+{% set elementType = 'digitalastronaut\\craftharbour\\elements\\Monitor' %}
+
+{% set crumbs = [
+    { label: 'Harbour'|t('harbour'), url: url('harbour') },
+    { label: 'Monitors'|t('harbour'), url: url('harbour/monitors') },
+] %}
+
+{% block actionButton %}
+    <button type="button" class="btn submit add icon" id="harbour-new-monitor">
+        {{ "New monitor"|t('harbour') }}
+    </button>
+{% endblock %}
+
+{% js %}
+    document.getElementById('harbour-new-monitor').addEventListener('click', () => {
+        Craft.sendActionRequest('POST', 'elements/create', {
+            data: { elementType: '{{ elementType|e("js") }}' },
+        }).then((response) => {
+            document.location.href = Craft.getUrl(response.data.cpEditUrl, { fresh: 1 });
+        }).catch((error) => {
+            Craft.cp.displayError(error?.response?.data?.message);
+        });
+    });
+{% endjs %}

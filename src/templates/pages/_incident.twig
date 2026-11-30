@@ -1,0 +1,264 @@
+{# @var monitor \digitalastronaut\craftharbour\elements\Monitor #}
+{# @var incident array #}
+{# @var codePreview array|null #}
+{# @var firstSeen string #}
+{# @var lastSeen string #}
+{# @var urlPath string|null #}
+{# @var recentOccurrences array #}
+{# @var occurrenceTrend array #}
+{# @var activityLabel string|null #}
+{# @var resolutionStatus string #}
+{# @var resolutionStatusOptions array #}
+
+{% extends "_layouts/cp.twig" %}
+{% import "_includes/forms.twig" as forms %}
+
+{% set title = incident.exceptionClass %}
+
+{% set crumbs = [
+    { label: 'Harbour'|t('harbour'), url: url('harbour') },
+    { label: 'Monitors'|t('harbour'), url: url('harbour/monitors') },
+    { html: elementChip(monitor, { showDraftName: false, class: 'chromeless', hyperlink: true }) },
+    { label: 'Incidents'|t('harbour'), url: monitor.incidentsUrl },
+    { label: incident.exceptionClass, current: true },
+] %}
+
+{% set resolutionStatusId = 'harbour-incident-resolution-status' %}
+
+{% block details %}
+    <div class="meta">
+        {{ forms.customSelectField({
+            label: 'Status'|t('harbour'),
+            id: resolutionStatusId,
+            name: 'resolutionStatus',
+            value: resolutionStatus,
+            options: resolutionStatusOptions,
+        }) }}
+    </div>
+
+    <fieldset>
+        <legend class="h6">{{ 'Events — last {days} days'|t('harbour', { days: occurrenceTrend|length }) }}</legend>
+
+        {% if occurrenceTrend %}
+            <div
+                class="harbour-occurrence-chart harbour-chart-frame"
+                data-occurrence-chart
+                data-dates="{{ occurrenceTrend|column('date')|json_encode|e('html_attr') }}"
+                data-counts="{{ occurrenceTrend|column('count')|json_encode|e('html_attr') }}"
+                data-series-label="{{ 'Events'|t('harbour') }}"
+                role="img"
+                aria-label="{{ 'Daily event count for the last {days} days'|t('harbour', { days: occurrenceTrend|length }) }}"
+            ></div>
+            {% if activityLabel %}
+                <div class="harbour-occurrence-mini-chart-meta">{{ activityLabel }}</div>
+            {% endif %}
+        {% endif %}
+    </fieldset>
+
+    <div class="meta read-only">
+        <div class="data">
+            <p class="heading">{{ 'HTTP status'|t('harbour') }}</p>
+            <div class="value">{{ incident.statusCode }}</div>
+        </div>
+        <div class="data">
+            <p class="heading">{{ 'Events'|t('harbour') }}</p>
+            <div class="value">{{ incident.occurrenceCount }}</div>
+        </div>
+        <div class="data">
+            <p class="heading">{{ 'First seen'|t('harbour') }}</p>
+            <div class="value">{{ firstSeen }}</div>
+        </div>
+        <div class="data">
+            <p class="heading">{{ 'Last seen'|t('harbour') }}</p>
+            <div class="value">{{ lastSeen }}</div>
+        </div>
+        {% if incident.requestMethod %}
+            <div class="data">
+                <p class="heading">{{ 'Request method'|t('harbour') }}</p>
+                <div class="value">{{ incident.requestMethod }}</div>
+            </div>
+        {% endif %}
+        {% if urlPath %}
+            <div class="data">
+                <p class="heading">{{ 'URL'|t('harbour') }}</p>
+                <div class="value"><code>{{ urlPath }}</code></div>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% js %}
+    (() => {
+        // `Craft.CustomSelect`'s own container (`#{{ resolutionStatusId }}`)
+        // fires `change` with `.data('value')` already updated to the
+        // newly-picked option — but unlike a plain `<select>`, it has no
+        // public API to reset the button's label back to a prior option
+        // on failure, so this reloads either way rather than trying to
+        // hand-roll that revert. `Craft.cp.displayNotice()`/`displayError()`
+        // both survive the reload (same pattern the old Resolve/Reopen
+        // button used before this became a dropdown).
+        $('#{{ resolutionStatusId|namespaceInputId }}').on('change', (event) => {
+            Craft.sendActionRequest('POST', 'harbour/monitors/set-incident-status', {
+                data: {
+                    elementId: {{ monitor.id }},
+                    fingerprint: {{ incident.fingerprint|json_encode|raw }},
+                    resolutionStatus: $(event.target).data('value'),
+                },
+            }).then((response) => {
+                Craft.cp.displayNotice(response.data.message);
+            }).catch((error) => {
+                Craft.cp.displayError(error?.response?.data?.message);
+            }).finally(() => {
+                window.location.reload();
+            });
+        });
+    })();
+{% endjs %}
+
+{% block content %}
+    <h2>{{ 'Message'|t('harbour') }}</h2>
+    <p>{{ incident.message }}</p>
+
+    <hr>
+
+    {% if codePreview %}
+        <h2>{{ 'Code preview'|t('harbour') }}</h2>
+        <p class="light"><code>{{ codePreview.label }}</code></p>
+        <div id="harbour-code-preview" class="pane highlight" tabindex="0">
+            <pre><code>{{ codePreview.code }}</code></pre>
+        </div>
+    {% endif %}
+
+    <hr>
+
+    {% if stackTrace %}
+        <h2>{{ 'Stack trace'|t('harbour') }}</h2>
+        <div id="harbour-stack-trace" class="pane highlight" tabindex="0">
+            <pre><code>{{ stackTrace.code }}</code></pre>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% css %}
+    .harbour-occurrence-chart {
+        height: 70px;
+        margin-inline: var(--neg-padding);
+    }
+
+    .harbour-occurrence-mini-chart-meta {
+        margin-inline-start: calc(var(--m) - var(--padding));
+    }
+
+    .pane {
+        max-height: 500px;
+        overflow: auto;
+        padding: 8px;
+        scrollbar-width: none;
+    }
+
+    .pane code::-webkit-scrollbar {
+        display: none;
+    }
+
+    .pane pre,
+    .pane pre.th-code {
+        margin: 0;
+        padding: 0;
+        background-color: transparent;
+    }
+
+    .pane.highlight pre.th-code > code > .th-line.is-error-line {
+        background-color: var(--red-050);
+        margin-inline: -24px;
+        padding-inline: 24px;
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.is-frame-location {
+        color: var(--th-comment);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.is-frame-file {
+        color: var(--th-string);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.is-frame-line {
+        color: var(--th-number);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.is-frame-class {
+        color: var(--th-type);
+    }
+    
+    .pane.highlight pre.th-code > code .th-decoration.is-frame-method {
+        color: var(--th-link);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.comment {
+        color: var(--th-comment);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.string {
+        color: var(--th-string);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.keyword {
+        color: var(--th-keyword);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.tag {
+        color: var(--th-tag);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.function {
+        color: var(--th-function);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.property {
+        color: var(--th-property);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.literal {
+        color: var(--th-literal);
+    }
+
+    .pane.highlight pre.th-code > code .th-decoration.number {
+        color: var(--th-number);
+    }
+{% endcss %}
+
+{% if codePreview %}
+    {% js %}
+        (() => {
+            const $pane = $('#harbour-code-preview');
+            const {html} = Craft.highlighter.highlight($pane.find('code').text(), {
+                lang: {{ codePreview.lang|json_encode|raw }},
+                lineNumbers: true,
+                decorations: {{ codePreview.decorations|json_encode|raw }},
+            });
+            $pane.html(html);
+            $pane.find('.th-line').each(function(i) {
+                $(this).attr('data-line', {{ codePreview.startLine }} + i);
+            });
+
+            const $errorLine = $pane.find('.th-line.is-error-line');
+            if ($errorLine.length) {
+                const pane = $pane[0];
+                pane.scrollTop = Math.max(0, $errorLine[0].offsetTop - pane.clientHeight / 2 + $errorLine[0].clientHeight / 2);
+            }
+        })();
+    {% endjs %}
+{% endif %}
+
+{% if stackTrace %}
+    {% js %}
+        (() => {
+            const $pane = $('#harbour-stack-trace');
+            const {html} = Craft.highlighter.highlight($pane.find('code').text(), {
+                lang: 'plaintext',
+                lineNumbers: true,
+                decorations: {{ stackTrace.decorations|json_encode|raw }},
+            });
+            $pane.html(html);
+        })();
+    {% endjs %}
+{% endif %}

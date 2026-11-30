@@ -1,0 +1,17 @@
+{# @var monitor \digitalastronaut\craftharbour\elements\Monitor #}
+{# @var fieldHtml string #}
+
+{% extends "_layouts/cp.twig" %}
+
+{% set title = 'Uptime'|t('harbour') %}
+
+{% set crumbs = [
+    { label: 'Harbour'|t('harbour'), url: url('harbour') },
+    { label: 'Monitors'|t('harbour'), url: url('harbour/monitors') },
+    { html: elementChip(monitor, { showDraftName: false, class: 'chromeless', hyperlink: true }) },
+    { label: 'Uptime'|t('harbour'), current: true },
+] %}
+
+{% block content %}
+    {{ fieldHtml|raw }}
+{% endblock %}

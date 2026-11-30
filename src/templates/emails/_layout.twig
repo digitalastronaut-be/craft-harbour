@@ -1,0 +1,78 @@
+{# ======================= #}
+{# PROPERTIES              #}
+{# ======================= #}
+{# Every style here is plain inline-able CSS assembled once and reused via
+   `style="{{ xStyle }}"` — no `<style>` block, no shorthand that depends on
+   a browser box model (`margin: 0 auto` and similar), nothing beyond what
+   Outlook's Word rendering engine and the rest of the major mail clients
+   all agree on. Layout itself is table-based (see `_dailyDigest.twig`) for
+   the same reason — flexbox/grid aren't reliable in email. #}
+{% set bodyBg = "#f4f5f7" %}
+{% set containerBg = "#ffffff" %}
+{% set borderColor = "#e5e7eb" %}
+{% set textColor = "#1f2937" %}
+{% set mutedColor = "#6b7280" %}
+{# Same dark navy/black as `src/icon.svg`'s own `fill="#141C26"` — the
+   plugin's one brand color, so the email reads as the same product
+   rather than inventing its own palette. #}
+{% set brandColor = "#141C26" %}
+{# `mutedColor` tuned for text on `containerBg` white — too dark to read
+   on the header band's own `brandColor` background, so secondary text
+   there (the date next to "Harbour") uses this lighter gray instead. #}
+{% set headerMutedColor = "#9ca3af" %}
+{# Craft's own CP link color (`--link-color` in `vendor/craftcms/cms/src/
+   web/assets/theme/dist/cp.css`) — every actual text link in this email
+   uses this, not `brandColor`, so a link reads as a link the same way it
+   would in the CP itself. #}
+{% set linkColor = "#2563eb" %}
+
+{% set fontFamily = "Helvetica, Arial, sans-serif" %}
+{% set containerStyle = "max-width: 640px; font-family: " ~ fontFamily ~ "; font-size: 14px; color: " ~ textColor ~ ";" %}
+{% set textStyle = "margin: 0 0 12px 0; line-height: 1.6; color: " ~ textColor ~ ";" %}
+{% set mutedTextStyle = "margin: 0 0 12px 0; line-height: 1.5; color: " ~ mutedColor ~ "; font-size: 13px;" %}
+{% set heading1Style = "font-size: 20px; font-weight: bold; color: #ffffff; margin: 0;" %}
+{% set heading2Style = "font-size: 16px; font-weight: bold; color: " ~ textColor ~ "; margin: 0;" %}
+{% set sectionPadding = "padding: 24px 28px;" %}
+{% set dividerStyle = "border: none; border-top: 1px solid " ~ borderColor ~ "; margin: 0;" %}
+{# A faint tint off the page's own `containerBg` white — just enough to
+   read as its own surface against the section around it. #}
+{% set cardBg = "#f9fafb" %}
+{# Goes on the OUTER wrapping `<table>` of each section's data table (see
+   `_dailyDigest.twig`'s own `tableCard()` macro) — background/border at
+   the table level, rather than per-row borders alone, is what actually
+   reads as "these rows belong together" instead of just a list of
+   horizontal rules. #}
+{% set tableCardStyle = "background-color: " ~ cardBg ~ "; border: 1px solid " ~ borderColor ~ "; border-radius: 8px;" %}
+{% set tableHeaderStyle = "text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: " ~ mutedColor ~ "; padding: 10px 16px; border-bottom: 1px solid " ~ borderColor ~ ";" %}
+{% set tableCellStyle = "padding: 10px 16px; border-bottom: 1px solid " ~ borderColor ~ "; vertical-align: top; font-size: 13px; color: " ~ textColor ~ ";" %}
+{% set linkStyle = "color: " ~ linkColor ~ "; text-decoration: underline;" %}
+{% set emptyStateStyle = "margin: 0; padding: 14px 16px; background-color: " ~ cardBg ~ "; border: 1px solid " ~ borderColor ~ "; border-radius: 6px; color: " ~ mutedColor ~ "; font-size: 13px;" %}
+
+{# ======================= #}
+{# TEMPLATE                #}
+{# ======================= #}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light">
+    <meta name="x-apple-disable-message-reformatting">
+    <title>{{ "Harbour daily summary"|t('harbour') }}</title>
+</head>
+
+{# No `<body>` — the outer table below carries the page background and
+   zeroed margin/padding itself, so there's nothing left for a `<body>`
+   to be responsible for. #}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0; padding: 0; background-color: {{ bodyBg }};">
+    <tr>
+        <td align="center" style="padding: 24px 16px;">
+            <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="{{ containerStyle }} width: 100%;">
+                {% block content %}{% endblock %}
+            </table>
+        </td>
+    </tr>
+</table>
+
+</html>

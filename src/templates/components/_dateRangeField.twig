@@ -1,0 +1,47 @@
+{#
+  Date range picker, ported from `qr-payments`' own `_dateRangeField.twig`
+  (itself ported from Commerce's `_dateRangeField` — `Craft.ui.
+  createDateRangePicker()` is the same picker, just exposed by Craft core
+  rather than under `Craft.Commerce`). Adapted for a live chart refresh
+  rather than a settings-widget form: instead of writing the picked range
+  into hidden form inputs, `onChange` dispatches a `harbour:dateRangeChange`
+  CustomEvent that bubbles up to `[data-response-time-field]`/
+  `[data-incidents-field]` (shared by both charts), which `admin.js`
+  listens for on each. `selected` here only sets which option shows as
+  picked in the widget itself — each field's own `init*Field()` in
+  `admin.js` loads the same handle on mount independently, so keep both
+  in sync by hand if this default ever changes.
+#}
+{% set id = id is not defined ? null : id %}
+
+{% if not id %}
+  <p>{{ 'An ID must be provided'|t('harbour') }}</p>
+{% else %}
+  <div id="{{ id }}" data-date-range-picker></div>
+
+  {% js %}
+    (function() {
+      var options = {
+        selected: 'pastYear',
+        onChange: function(start, end, handle) {
+          var detail = {dateRange: handle || 'custom', startDate: null, endDate: null};
+
+          if (handle === 'custom') {
+            var toDateParam = function(date) {
+              return date.getFullYear() + '-' + (date.getMonth() + 1) + '-' + date.getDate();
+            };
+
+            if (start) detail.startDate = toDateParam(start);
+            if (end) detail.endDate = toDateParam(end);
+          }
+
+          document.getElementById('{{ id }}').dispatchEvent(
+            new CustomEvent('harbour:dateRangeChange', {detail: detail, bubbles: true})
+          );
+        }
+      };
+
+      Craft.ui.createDateRangePicker(options).appendTo($('#{{ id }}'));
+    })();
+  {% endjs %}
+{% endif %}

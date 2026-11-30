@@ -1,0 +1,38 @@
+{#
+  Content for the "Vulnerabilities" element-index column's slideout
+  (`MonitorsController::actionVulnerabilities()`) — `items` is already
+  sorted most-severe-first and has its `severityHtml` pre-rendered
+  server-side (`Cp::statusLabelHtml()`), same as every other colored pill
+  elsewhere in this plugin.
+
+  This overview is severity + title + a single truncated line of the
+  description as a preview — the full text (plus fix/score) lives in a
+  second, single-item slideout opened by `Vulnerabilities::
+  registerSlideoutJs()`'s detail click handler, which reads it straight
+  back off this row's own `data-vulnerability` JSON rather than a second
+  server round trip.
+#}
+
+{% if items is empty %}
+  <p>{{ 'No known vulnerabilities.'|t('harbour') }}</p>
+{% else %}
+  <ul class="harbour-vulnerabilities-list">
+    {% for item in items %}
+      <li class="harbour-vulnerabilities-item">
+        <button type="button" class="harbour-vulnerabilities-item-trigger" data-harbour-vulnerability-detail="1" data-vulnerability="{{ item|json_encode|e('html_attr') }}">
+          <span class="harbour-vulnerabilities-item-top">
+            {{ item.severityHtml|raw }}
+            <span class="harbour-vulnerabilities-item-title">
+              <span class="harbour-vulnerabilities-source">{{ item.source }}</span>
+              <span class="harbour-vulnerabilities-id">{{ item.id }}</span>
+            </span>
+          </span>
+
+          {% if item.description %}
+            <span class="harbour-vulnerabilities-item-preview">{{ item.description }}</span>
+          {% endif %}
+        </button>
+      </li>
+    {% endfor %}
+  </ul>
+{% endif %}

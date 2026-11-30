@@ -1,0 +1,16 @@
+{
+  "name": "craft-harbour",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "plugin:dev": "vite",
+    "plugin:build": "vite build"
+  },
+  "devDependencies": {
+    "sass": "^1.98.0",
+    "vite": "^8.0.0"
+  },
+  "dependencies": {
+    "echarts": "^6.1.0"
+  }
+}

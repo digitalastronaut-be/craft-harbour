@@ -1,0 +1,356 @@
+.harbour-connection-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+}
+
+.harbour-update-chips {
+	display: flex;
+	gap: 6px;
+}
+
+.harbour-platform-lines {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	white-space: nowrap;
+}
+
+.harbour-vulnerabilities-cell {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.harbour-none-indicator {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.harbour-nowrap {
+	white-space: nowrap;
+}
+
+.harbour-vulnerabilities-summary {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+// Nudges just the severity-range text (`Vulnerabilities::rangeHtml()`)
+// down 1px for optical alignment against the bigger total number it
+// sits beside in `.harbour-vulnerabilities-summary` — scoped to this
+// one usage rather than `.harbour-platform-status` itself, which this
+// class rides alongside for its font styling but which other contexts
+// (the percentile labels, the version support line) don't need nudged.
+.harbour-vulnerabilities-range {
+	transform: translateY(1px);
+}
+
+.harbour-vulnerabilities-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s, 8px);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.harbour-vulnerabilities-item-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s, 8px);
+}
+
+// Each row its own hairline box — same `.harbour-metric-frame`/
+// `--clickable`/`--link` treatment the element index's own clickable
+// cells already use, rather than a line-separated list, so a hovered/
+// focused row reads exactly the same way everywhere in this plugin.
+.harbour-vulnerabilities-item-trigger {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: var(--s, 8px) var(--m, 14px);
+	border: 1px solid var(--hairline-color);
+	border-radius: var(--medium-border-radius, 6px);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+
+	&:hover,
+	&:focus-visible {
+		border-color: var(--link-color);
+	}
+}
+
+.harbour-vulnerabilities-item-top {
+	display: flex;
+	align-items: center;
+	gap: var(--s, 8px);
+}
+
+.harbour-vulnerabilities-item-title {
+	display: flex;
+	align-items: baseline;
+	gap: var(--s, 8px);
+	min-width: 0;
+}
+
+// Single-line preview of a vulnerability's own description, truncated
+// with an ellipsis rather than wrapping — the full text only ever shows
+// in the detail slideout (`Vulnerabilities::registerSlideoutJs()`'s
+// click handler), so this is a teaser, not the whole story.
+.harbour-vulnerabilities-item-preview {
+	overflow: hidden;
+	max-width: 100%;
+	color: var(--medium-text-color);
+	font-size: 12px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.harbour-vulnerabilities-source {
+	font-weight: 600;
+}
+
+.harbour-vulnerabilities-id,
+.harbour-vulnerabilities-id a {
+	font-family: monospace;
+	font-size: 12px;
+}
+
+.harbour-vulnerabilities-description {
+	margin-top: 4px;
+}
+
+.harbour-vulnerabilities-extra {
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--medium-text-color);
+}
+
+.harbour-platform-component {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+.harbour-platform-status {
+	font-size: 11px;
+	text-transform: uppercase;
+	color: var(--medium-text-color);
+	white-space: nowrap;
+}
+
+.harbour-platform-duration--green {
+	color: var(--green-600, #16a34a);
+}
+
+.harbour-platform-duration--orange {
+	color: var(--orange-600, #ea580c);
+}
+
+.harbour-platform-duration--red {
+	color: var(--red-600, #dc2626);
+}
+
+.harbour-severity--blue {
+	color: var(--blue-600, #2563eb);
+}
+
+.harbour-severity--yellow {
+	color: var(--yellow-600, #ca8a04);
+}
+
+.harbour-severity--orange {
+	color: var(--orange-600, #ea580c);
+}
+
+.harbour-severity--red {
+	color: var(--red-600, #dc2626);
+}
+
+.harbour-response-cell {
+	display: flex;
+	flex-direction: column;
+}
+
+// Now the "Uptime" column's value only — the "AVG response" column's own
+// avg-ms value moved to the plain small text its sibling version columns
+// (`.harbour-platform-component`) already use, so the two no longer share
+// this class. Uptime keeps the bigger number as this index's one
+// headline figure, even though it now sits inside the same
+// `.harbour-metric-frame` border every other column does.
+.harbour-metric-value {
+	font-size: 22px;
+	font-weight: 600;
+}
+
+// Rounded hairline border/padding Monitor::attributeHtml() wraps every
+// column it renders content for in (see `Monitor::OWN_TABLE_ATTRIBUTES`/
+// `metricFrameHtml()`), so the whole row reads as the same kind of
+// self-contained box — additive, not a replacement for whatever layout
+// class (`.harbour-platform-component`, `.harbour-response-cell`, etc.)
+// the column's own inner content already carries. A shared
+// `min-height` keeps every box the same height regardless of whether
+// its content is one line or several; `justify-content: center`
+// vertically centers a shorter one inside that height rather than
+// leaving it pinned to the top. `width: 100%` fills the cell (rather
+// than hugging just the text) so every box takes up as much of its
+// column as the table/card layout gives it — but `align-items:
+// flex-start` keeps that 100% on the frame itself only: without it,
+// a column flex container's default cross-axis `stretch` would also
+// force its direct child (a chip row, a lone status chip, etc.) to
+// the frame's full width instead of the child's own content width.
+.harbour-metric-frame {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	min-height: 54px;
+	width: 100%;
+	padding: 6px 10px;
+	border: 1px solid var(--hairline-color);
+	border-radius: var(--medium-border-radius, 6px);
+	box-sizing: border-box;
+}
+
+// A `.harbour-metric-frame` rendered as a link (`<a>`, for the
+// "Updates"/"Uptime"/"AVG response" columns' own shortcuts into the
+// element) or a slideout trigger (`<div>`, "Vulnerabilities") rather
+// than a plain value box — darkens its own hairline border on hover/
+// focus, the one signal that it's clickable. `--dark-hairline-color`
+// rather than `--medium-hairline-color` — the element index's own row
+// hover already washes the row in a light gray (`--hover-bg-color`),
+// which flattens the contrast a more modest step up would have had
+// against the frame's own `--hairline-color` border. Reset to plain
+// text color/no underline (repeated inside `:hover`/`:focus-visible`
+// too — Craft's own base `a:hover { text-decoration: underline }` rule
+// matches at the same specificity, so the non-`:hover` declaration
+// above alone isn't enough to beat it once the pointer's actually over
+// the link) since this is a value box first, a link second — the
+// border doing the "this is interactive" signaling instead of blue
+// underlined text would. Every descendant text node (the `<strong>`
+// version number, status labels, etc.) inherits this rather than
+// needing its own override, since `text-decoration` is inherited.
+.harbour-metric-frame--clickable {
+	color: inherit;
+	text-decoration: none;
+	cursor: pointer;
+
+	&:hover,
+	&:focus-visible {
+		border-color: var(--dark-hairline-color);
+		text-decoration: none;
+	}
+}
+
+// Every clickable `.harbour-metric-frame` — real navigation links
+// (`<a href>` — "Updates"/"Uptime"/"AVG response"/"Errors") and the
+// "Vulnerabilities" slideout trigger (a `<div>`, no `href`) alike —
+// hovers/focuses blue (`--link-color`, the same color any other CP
+// link uses), so every clickable box on this index reads the same way
+// regardless of whether clicking it navigates or opens a slideout.
+// Declared after `.harbour-metric-frame--clickable` so it wins at
+// equal (single-class) specificity for the elements that carry both.
+.harbour-metric-frame--link {
+	&:hover,
+	&:focus-visible {
+		border-color: var(--link-color);
+	}
+}
+
+.harbour-response-percentiles {
+	display: flex;
+	gap: var(--s, 8px);
+}
+
+.status-label-text {
+	white-space: nowrap;
+}
+
+.harbour-chart-frame {
+	border: 1px solid var(--hairline-color);
+	border-radius: var(--medium-border-radius, 6px);
+	box-sizing: border-box;
+}
+
+.harbour-incident-title {
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.harbour-incident-message {
+	margin-top: 2px;
+	max-width: 250px;
+	font-size: 12px;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	word-break: break-all;
+}
+
+.harbour-incident-trend-cell {
+	min-width: 180px;
+	max-width: 200px !important;
+}
+
+.harbour-occurrence-mini-chart-meta {
+	margin-top: 4px;
+	font-size: 12px;
+}
+
+.vuetable th.sortable .sort-icon {
+	margin-inline-start: 12px;
+}
+
+.harbour-heatmap-chart-scroll {
+	overflow-x: auto;
+	padding-top: 8px;
+}
+
+.harbour-stat-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s, 8px);
+	margin-top: var(--xl, 24px);
+}
+
+.harbour-stat-tile {
+	flex: 1 1 160px;
+	min-width: 140px;
+	box-sizing: border-box;
+	padding: var(--m, 14px) var(--l, 18px);
+	border: 1px solid var(--hairline-color);
+	border-radius: var(--medium-border-radius, 6px);
+}
+
+.harbour-stat-value {
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.harbour-stat-label {
+	margin-top: 2px;
+	color: var(--medium-text-color);
+	font-size: 12px;
+}
+
+.harbour-outage-list table {
+	margin-top: var(--s, 8px);
+}
+
+.harbour-outage-message {
+	max-width: 320px;
+	overflow-wrap: anywhere;
+	word-break: break-all;
+	color: var(--medium-text-color);
+}

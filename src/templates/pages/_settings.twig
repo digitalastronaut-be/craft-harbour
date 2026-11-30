@@ -1,0 +1,75 @@
+{# @var plugin \digitalastronaut\craftharbour\Harbour #}
+{# @var settings \digitalastronaut\craftharbour\models\Settings #}
+
+{% extends "_layouts/cp.twig" %}
+
+{% import '_includes/forms.twig' as forms %}
+
+{% set fullPageForm = true %}
+{% set title = "Settings"|t('harbour') %}
+{% set selectedSubnavItem = 'settings' %}
+
+{% set crumbs = [
+    { label: 'Harbour'|t('harbour'), url: url('harbour') },
+] %}
+
+{% set allowAdminChanges = craft.app.config.general.allowAdminChanges %}
+
+{% block content %}
+    {{ actionInput('harbour/settings/save') }}
+    {{ redirectInput('harbour/settings') }}
+
+    <div class="flex-fields">
+        {{ forms.textField({
+            label: 'Plugin name'|t('harbour'),
+            instructions: 'Overrides the label shown for this plugin in the control panel.'|t('harbour'),
+            id: 'pluginName',
+            name: 'settings[pluginName]',
+            value: settings.pluginName,
+            errors: settings.getErrors('pluginName'),
+            placeholder: plugin.name,
+            disabled: not allowAdminChanges,
+        }) }}
+
+        {{ forms.autosuggestField({
+            label: 'API key'|t('harbour'),
+            instructions: 'The shared secret every Bouy-equipped site must send when pinging this installation about an error. Generate one with `php -r "echo bin2hex(random_bytes(32));"` and set it here, or point this at an environment variable.'|t('harbour'),
+            id: 'apiKey',
+            name: 'settings[apiKey]',
+            value: settings.apiKey,
+            errors: settings.getErrors('apiKey'),
+            suggestEnvVars: true,
+            disabled: not allowAdminChanges,
+        }) }}
+
+        {{ forms.textField({
+            label: 'Stale maintenance threshold'|t('harbour'),
+            instructions: 'If a non-critical update has been pending for longer than this many days without any update landing, the monitor is flagged as needing attention. A pending critical (security) update is always flagged immediately, regardless of this setting.'|t('harbour'),
+            id: 'staleMaintenanceDays',
+            name: 'settings[staleMaintenanceDays]',
+            value: settings.staleMaintenanceDays,
+            errors: settings.getErrors('staleMaintenanceDays'),
+            type: 'number',
+            min: 1,
+            unit: 'days'|t('harbour'),
+            disabled: not allowAdminChanges,
+        }) }}
+
+        {{ forms.editableTableField({
+            label: 'Daily summary recipients'|t('harbour'),
+            instructions: 'Everyone who should receive the daily summary email — monitor health, pending updates, and that day’s incidents and downtime across every monitored site. Leave empty to turn the digest off.'|t('harbour'),
+            id: 'digestRecipientEmails',
+            name: 'settings[digestRecipientEmails]',
+            addRowLabel: 'Add a recipient'|t('harbour'),
+            allowAdd: true,
+            allowReorder: false,
+            allowDelete: true,
+            cols: {
+                email: { heading: 'Email'|t('harbour'), type: 'email' },
+            },
+            rows: settings.digestRecipientEmails,
+            errors: settings.getErrors('digestRecipientEmails'),
+            disabled: not allowAdminChanges,
+        }) }}
+    </div>
+{% endblock %}

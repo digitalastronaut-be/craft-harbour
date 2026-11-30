@@ -1,0 +1,17 @@
+{
+  "src/web/assets/admin/admin.js": {
+    "file": "assets/admin-DI-nIk97.js",
+    "name": "admin",
+    "src": "src/web/assets/admin/admin.js",
+    "isEntry": true
+  },
+  "src/web/assets/admin/admin.scss": {
+    "file": "assets/admin-CsrjRmUb.css",
+    "name": "admin",
+    "names": [
+      "admin.css"
+    ],
+    "src": "src/web/assets/admin/admin.scss",
+    "isEntry": true
+  }
+}
