@@ -38,12 +38,15 @@
    read as its own surface against the section around it. #}
 {% set cardBg = "#f9fafb" %}
 {# Goes on the OUTER wrapping `<table>` of each section's data table (see
-   `_dailyDigest.twig`'s own `tableCard()` macro) — background/border at
-   the table level, rather than per-row borders alone, is what actually
-   reads as "these rows belong together" instead of just a list of
-   horizontal rules. #}
-{% set tableCardStyle = "background-color: " ~ cardBg ~ "; border: 1px solid " ~ borderColor ~ "; border-radius: 8px;" %}
-{% set tableHeaderStyle = "text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: " ~ mutedColor ~ "; padding: 10px 16px; border-bottom: 1px solid " ~ borderColor ~ ";" %}
+   `_dailyDigest.twig`'s own `tableCard()` macro) — border/radius at the
+   table level, rather than per-row borders alone, is what actually reads
+   as "these rows belong together" instead of just a list of horizontal
+   rules. Background is `containerBg` white, same as the page around it —
+   only the header row (`tableHeaderStyle`) carries `cardBg`'s tint, so a
+   table reads as "header, then rows" rather than the whole card sitting
+   on its own off-white surface. #}
+{% set tableCardStyle = "background-color: " ~ containerBg ~ "; border: 1px solid " ~ borderColor ~ "; border-radius: 8px;" %}
+{% set tableHeaderStyle = "text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: " ~ mutedColor ~ "; padding: 10px 16px; background-color: " ~ cardBg ~ "; border-bottom: 1px solid " ~ borderColor ~ ";" %}
 {% set tableCellStyle = "padding: 10px 16px; border-bottom: 1px solid " ~ borderColor ~ "; vertical-align: top; font-size: 13px; color: " ~ textColor ~ ";" %}
 {% set linkStyle = "color: " ~ linkColor ~ "; text-decoration: underline;" %}
 {% set emptyStateStyle = "margin: 0; padding: 14px 16px; background-color: " ~ cardBg ~ "; border: 1px solid " ~ borderColor ~ "; border-radius: 6px; color: " ~ mutedColor ~ "; font-size: 13px;" %}

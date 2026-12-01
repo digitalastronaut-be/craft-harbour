@@ -15,6 +15,8 @@ use Craft;
 use craft\base\Model;
 use craft\behaviors\EnvAttributeParserBehavior;
 
+use digitalastronaut\craftharbour\helpers\PlatformVersionTracking;
+
 /**
  * Class Settings
  *
@@ -57,6 +59,28 @@ class Settings extends Model {
     public array $digestRecipientEmails = [];
 
     /**
+     * How urgently `MonitorsController::actionPlatform()`'s "Platform"
+     * table badge should treat a PHP update that isn't on the
+     * currently-installed release line — see `PlatformVersionTracking`.
+     * Defaults to `PATCH`: most hosts constrain PHP independently of
+     * Craft/plugin updates and lag a full minor/major line behind, often
+     * for a long time, so following the latest *line* by default would
+     * just nag about an update nobody monitored here can actually
+     * perform. A critical vulnerability against the installed version is
+     * unaffected either way — see `PollingService::computeNeedsAttention()`.
+     */
+    public string $phpVersionTracking = PlatformVersionTracking::PATCH;
+
+    /**
+     * Same as {@see $phpVersionTracking}, for whichever database engine
+     * a monitor's site actually runs (MySQL, MariaDB, or PostgreSQL —
+     * see Bouy's `PlatformService::PRODUCTS`). Named after the common
+     * case rather than `databaseVersionTracking`, but governs all three
+     * engines: a monitored site only ever runs one.
+     */
+    public string $mysqlVersionTracking = PlatformVersionTracking::PATCH;
+
+    /**
      * @return array
      */
     public function behaviors(): array {
@@ -76,6 +100,7 @@ class Settings extends Model {
             [['pluginName', 'apiKey'], 'string'],
             [['apiKey'], 'required'],
             [['staleMaintenanceDays'], 'integer', 'min' => 1],
+            [['phpVersionTracking', 'mysqlVersionTracking'], 'in', 'range' => PlatformVersionTracking::handles()],
             [['digestRecipientEmails'], 'validateDigestRecipientEmails'],
         ]);
     }

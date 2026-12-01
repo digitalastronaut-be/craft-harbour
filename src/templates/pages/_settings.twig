@@ -7,7 +7,6 @@
 
 {% set fullPageForm = true %}
 {% set title = "Settings"|t('harbour') %}
-{% set selectedSubnavItem = 'settings' %}
 
 {% set crumbs = [
     { label: 'Harbour'|t('harbour'), url: url('harbour') },
@@ -52,6 +51,28 @@
             type: 'number',
             min: 1,
             unit: 'days'|t('harbour'),
+            disabled: not allowAdminChanges,
+        }) }}
+
+        {{ forms.selectField({
+            label: 'PHP version tracking'|t('harbour'),
+            instructions: 'Whether the Software tab’s Platform table flags a PHP update only when it’s a same-line patch, or any newer version at all. Most hosts lag a full minor/major line behind, often for a long time — a critical vulnerability against the installed version is flagged either way.'|t('harbour'),
+            id: 'phpVersionTracking',
+            name: 'settings[phpVersionTracking]',
+            value: settings.phpVersionTracking,
+            errors: settings.getErrors('phpVersionTracking'),
+            options: platformVersionTrackingOptions,
+            disabled: not allowAdminChanges,
+        }) }}
+
+        {{ forms.selectField({
+            label: 'Database version tracking'|t('harbour'),
+            instructions: 'Same as PHP version tracking, for whichever database engine a monitor’s site runs (MySQL, MariaDB, or PostgreSQL).'|t('harbour'),
+            id: 'mysqlVersionTracking',
+            name: 'settings[mysqlVersionTracking]',
+            value: settings.mysqlVersionTracking,
+            errors: settings.getErrors('mysqlVersionTracking'),
+            options: platformVersionTrackingOptions,
             disabled: not allowAdminChanges,
         }) }}
 

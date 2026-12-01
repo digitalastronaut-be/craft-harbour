@@ -479,12 +479,25 @@ class PollingService extends Component {
      * A pending *critical* release (Craft or any plugin) is always urgent,
      * regardless of staleness; a non-critical one only becomes urgent once
      * `$maintainedAt` is older than the plugin's configured
-     * `staleMaintenanceDays` threshold. A critical dependency vulnerability
-     * (`report.packages.criticalVulnerabilityCount`, Bouy's own
-     * `PackagesService::getSummaryCounts()`) is treated exactly like a
-     * critical Craft/plugin release — urgent immediately, not staleness-
-     * gated — since both are the same kind of "this site is running known-
-     * exploitable code" signal.
+     * `staleMaintenanceDays` threshold. A critical vulnerability is treated
+     * exactly like a critical Craft/plugin release — urgent immediately,
+     * not staleness-gated — since both are the same kind of "this site is
+     * running known-exploitable code" signal, regardless of which of the
+     * three sources it came from: `report.packages.criticalVulnerabilityCount`
+     * (composer/npm, Bouy's own `PackagesService::getSummaryCounts()`) or
+     * any `report.platform.components[].vulnerabilities.criticalCount`
+     * (PHP/database, Bouy's `PlatformService::vulnerabilitySummary()`).
+     *
+     * The platform check is deliberately unconditional — never gated by
+     * `Settings::$phpVersionTracking`/`$mysqlVersionTracking`. Those two
+     * settings only control whether a same-line-only vs. latest-overall
+     * version comparison counts as "an update is available" (see
+     * `MonitorsController::actionPlatform()`); a critical CVE against the
+     * version actually installed is a different signal entirely and would
+     * stay true either way, so suppressing it here just because the admin
+     * doesn't want to be nagged about a newer MySQL *line* would hide a
+     * real, exploitable vulnerability on the version they're still
+     * running.
      *
      * @param array $report
      * @param DateTime $maintainedAt
@@ -492,6 +505,14 @@ class PollingService extends Component {
      */
     private function computeNeedsAttention(array $report, DateTime $maintainedAt): string {
         $hasCriticalUpdate = ($report['packages']['criticalVulnerabilityCount'] ?? 0) > 0;
+
+        foreach ($report['platform']['components'] ?? [] as $component) {
+            if (($component['vulnerabilities']['criticalCount'] ?? 0) > 0) {
+                $hasCriticalUpdate = true;
+                break;
+            }
+        }
+
         $hasAnyUpdate = false;
 
         foreach ([$report['craft'] ?? [], ...($report['plugins'] ?? [])] as $component) {

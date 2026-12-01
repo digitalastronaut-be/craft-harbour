@@ -27,13 +27,6 @@ use yii\db\Expression;
  */
 class MonitorQuery extends ElementQuery {
     /**
-     * Filters by `Monitor::$needsAttention` — e.g. `['needsAttention' =>
-     * Monitor::ATTENTION_CRITICAL]` in a `defineSources()` source's
-     * `criteria`.
-     */
-    public ?string $needsAttention = null;
-
-    /**
      * @return bool
      */
     protected function beforePrepare(): bool {
@@ -61,10 +54,6 @@ class MonitorQuery extends ElementQuery {
             'harbour_monitors.needsAttention',
             'harbour_monitors.consecutiveFailureCount',
         ]);
-
-        if ($this->needsAttention !== null) {
-            $this->subQuery->andWhere(['harbour_monitors.needsAttention' => $this->needsAttention]);
-        }
 
         return parent::beforePrepare();
     }
@@ -115,28 +104,5 @@ class MonitorQuery extends ElementQuery {
             ->all();
 
         return array_map('intval', array_column($rows, 'count', 'status'));
-    }
-
-    /**
-     * Same shape as {@see statusCounts()}, grouped by `needsAttention`
-     * instead — used by `Monitor::defineSources()` to badge the "Needs
-     * attention" sources.
-     *
-     * @return array<string, int> `needsAttention` handle => count
-     */
-    public function needsAttentionCounts(): array {
-        $db = Craft::$app->getDb();
-
-        $query = clone $this;
-        $query->needsAttention = null;
-        $query->orderBy(null);
-        $query->prepare($db->getQueryBuilder());
-
-        $rows = (clone $query->subQuery)
-            ->select(['attention' => 'harbour_monitors.needsAttention', 'count' => new Expression('COUNT(*)')])
-            ->groupBy(['harbour_monitors.needsAttention'])
-            ->all();
-
-        return array_map('intval', array_column($rows, 'count', 'attention'));
     }
 }

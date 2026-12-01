@@ -163,3 +163,27 @@ it('is none when there is nothing pending anywhere', function () {
 
     expect(computeNeedsAttention($report, new DateTime()))->toBe(Monitor::ATTENTION_NONE);
 });
+
+it('is critical when a platform component (PHP/database) has a critical vulnerability, with no pending release at all', function () {
+    $report = [
+        'packages' => ['criticalVulnerabilityCount' => 0],
+        'craft' => ['releases' => []],
+        'plugins' => [],
+        'platform' => ['components' => [
+            ['product' => 'php', 'vulnerabilities' => ['criticalCount' => 0]],
+            ['product' => 'mysql', 'vulnerabilities' => ['criticalCount' => 1]],
+        ]],
+    ];
+
+    expect(computeNeedsAttention($report, new DateTime()))->toBe(Monitor::ATTENTION_CRITICAL);
+});
+
+it('is none when platform components have no report key at all -- older cached reports before `platform` existed', function () {
+    $report = [
+        'packages' => ['criticalVulnerabilityCount' => 0],
+        'craft' => ['releases' => []],
+        'plugins' => [],
+    ];
+
+    expect(computeNeedsAttention($report, new DateTime()))->toBe(Monitor::ATTENTION_NONE);
+});

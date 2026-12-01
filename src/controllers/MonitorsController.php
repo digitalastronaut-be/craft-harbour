@@ -32,6 +32,7 @@ use digitalastronaut\craftharbour\helpers\DateRange;
 use digitalastronaut\craftharbour\helpers\IncidentResolutionStatus;
 use digitalastronaut\craftharbour\helpers\PackageUpdates;
 use digitalastronaut\craftharbour\helpers\PlatformSupport;
+use digitalastronaut\craftharbour\helpers\PlatformVersionTracking;
 use digitalastronaut\craftharbour\helpers\RelativeTime;
 use digitalastronaut\craftharbour\helpers\Vulnerabilities;
 
@@ -1420,7 +1421,11 @@ class MonitorsController extends Controller {
             'label' => $component['label'],
             'installedVersion' => $component['installedVersion'],
             'latestVersion' => $component['latestVersion'],
-            'updateHtml' => $this->platformUpdateHtml($component['installedVersion'], $component['latestVersion']),
+            'updateHtml' => $this->platformUpdateHtml(
+                $component['installedVersion'],
+                $this->platformComparisonLatestVersion($component),
+                $this->platformIsCritical($component),
+            ),
             'supportHtml' => PlatformSupport::statusLineHtml($component),
             // Same total+range+"Details" (or checkmark "none") the
             // element index's own "Vulnerabilities" column shows — see
@@ -1439,38 +1444,109 @@ class MonitorsController extends Controller {
     }
 
     /**
+     * Which of a platform component's two "newer version" fields
+     * `platformUpdateHtml()` should actually diff the installed version
+     * against — see `PlatformVersionTracking::latestVersionToCompare()`
+     * for `Settings::$phpVersionTracking`/`$mysqlVersionTracking`'s whole
+     * effect, also shared by `DigestService::platformUpdates()`.
+     *
+     * Deliberately only changes which field `platformUpdateHtml()` diffs
+     * against, not that method itself — the resulting comparison still
+     * only ever surfaces a `patch`-kind badge in `PATCH` mode, since
+     * `latestPatchVersion` is by construction on the installed version's
+     * own cycle. `latestVersion` itself is still sent back to the
+     * frontend unconditionally (`actionPlatform()`'s own `'latestVersion'`
+     * key) — an admin can always see the true overall-newest version,
+     * only the urgency badge respects this setting.
+     *
+     * A critical vulnerability against the installed version is a
+     * separate signal that's never routed through here at all — see
+     * `PollingService::computeNeedsAttention()`.
+     *
+     * @param array{product: string, latestVersion: string|null, latestPatchVersion?: string|null} $component
+     * @return string|null
+     */
+    private function platformComparisonLatestVersion(array $component): ?string {
+        return PlatformVersionTracking::latestVersionToCompare($component);
+    }
+
+    /**
      * Same shape as `packageStatusBadgeHtml()`'s outdated branch —
      * reuses that same `packageUpdateKind()`/`packageUpdateKindLabel()`
      * pair directly rather than a parallel copy, since both are just
      * "classify the jump between two version strings" on an installed/
-     * latest pair, regardless of which table they came from.
+     * latest pair, regardless of which table they came from. Also
+     * mirrors that method's own "Critical" chip: PHP/database has no
+     * `craftCritical`-style release tagging of its own (there's no
+     * upstream feed for "this PHP point release is a security fix"),
+     * so `$isCritical` here is driven purely by `platformIsCritical()`'s
+     * own NVD-critical-vulnerability check — but once true, it's shown
+     * and suppresses "Up to date" the exact same way, for the exact
+     * same reason: a critical CVE against the installed version is
+     * still critical even with nothing newer to update to yet.
      *
      * @param string $installed
      * @param string|null $latest
+     * @param bool $isCritical
      * @return string
      */
-    private function platformUpdateHtml(string $installed, ?string $latest): string {
-        if ($latest === null || !version_compare($latest, $installed, '>')) {
-            return Cp::statusLabelHtml(['color' => Color::Teal, 'label' => Craft::t('harbour', 'Up to date')]);
+    private function platformUpdateHtml(string $installed, ?string $latest, bool $isCritical): string {
+        $chips = [];
+
+        if ($isCritical) {
+            $chips[] = Html::tag('span', Cp::statusLabelHtml([
+                'color' => Color::Red,
+                'label' => Craft::t('harbour', 'Critical'),
+            ]), ['class' => 'harbour-critical-chip']);
         }
 
-        $kind = $this->packageUpdateKind($installed, $latest);
-        $label = $kind !== null
-            ? Craft::t('harbour', '{kind} update', ['kind' => $this->packageUpdateKindLabel($kind)])
-            : Craft::t('harbour', 'Update');
+        if ($latest !== null && version_compare($latest, $installed, '>')) {
+            $kind = $this->packageUpdateKind($installed, $latest);
+            $label = $kind !== null
+                ? Craft::t('harbour', '{kind} update', ['kind' => $this->packageUpdateKindLabel($kind)])
+                : Craft::t('harbour', 'Update');
 
-        // Same yellow/orange/red split `packageStatusBadgeHtml()` already
-        // draws for the same reason — a patch-only bump is lower-urgency
-        // than a minor one, and a major bump most urgent of all.
-        $color = match ($kind) {
-            'patch' => Color::Yellow,
-            'major' => Color::Red,
-            default => Color::Orange,
-        };
+            // Same yellow/orange/red split `packageStatusBadgeHtml()`
+            // already draws for the same reason — a patch-only bump is
+            // lower-urgency than a minor one, and a major bump most
+            // urgent of all.
+            $color = match ($kind) {
+                'patch' => Color::Yellow,
+                'major' => Color::Red,
+                default => Color::Orange,
+            };
 
-        return Cp::statusLabelHtml(['color' => $color, 'label' => $label]);
+            $chips[] = Cp::statusLabelHtml(['color' => $color, 'label' => $label]);
+        } elseif (!$isCritical) {
+            $chips[] = Cp::statusLabelHtml(['color' => Color::Teal, 'label' => Craft::t('harbour', 'Up to date')]);
+        }
+
+        if (count($chips) === 1) return $chips[0];
+
+        // No `registerSharedCss()` call — same reasoning
+        // `packageStatusBadgeHtml()`'s own version of this wrapper
+        // documents: this runs inside `actionPlatform()`'s JSON
+        // response, and `actionSoftware()` already calls
+        // `registerAdminAssets()` on the page that hosts this AJAX call.
+        return Html::tag('div', implode('', $chips), ['class' => 'harbour-update-chips']);
     }
 
+    /**
+     * Whether `platformUpdateHtml()` should lead with its "Critical"
+     * chip — any critical-severity NVD vulnerability against this
+     * component's installed version, same `criticalCount` the
+     * "Vulnerabilities" column's own summary already reads via
+     * `platformSeverityCounts()`. Unlike `packageIsCritical()`, there's
+     * no release-tagging source to also check here — PHP/MySQL/MariaDB/
+     * PostgreSQL releases aren't marked critical by anything this
+     * plugin's two feeds (endoflife.date, NVD) report.
+     *
+     * @param array{vulnerabilities?: array{criticalCount?: int}} $component
+     * @return bool
+     */
+    private function platformIsCritical(array $component): bool {
+        return ($component['vulnerabilities']['criticalCount'] ?? 0) > 0;
+    }
 
     /**
      * Renames `$vulnerabilities`' own `criticalCount`/`highCount`/
@@ -1773,29 +1849,33 @@ class MonitorsController extends Controller {
     }
 
     /**
+     * `craftCritical` (sourced from Craft's own update feed, see Bouy's
+     * `StatusService::updatesByPackageName()`) and a critical OSV
+     * vulnerability don't get their own special-cased *replacement*
+     * badge any more — the kind badge below (`{kind} update`, same
+     * patch/minor/major classification every other package gets) still
+     * renders as usual. Either one instead *adds* the same dark-red
+     * "Critical" chip `Monitor::updatesBadgeHtml()` already shows at the
+     * monitor level, right next to it — one visual language for "this
+     * needs action" everywhere in this plugin, not a second one that
+     * only shows up per row. "Up to date" is suppressed when critical,
+     * same reasoning as that monitor-level chip: pairing it with
+     * "Critical" alongside it would read as contradictory (a known
+     * vulnerability with no fix released yet is still critical, even
+     * though there's nothing newer to update to).
+     *
      * @param array{direct?: bool, version: string, latestVersion?: string|null, vulnerabilities: array, craftCritical?: bool} $package
      * @return string
      */
     private function packageStatusBadgeHtml(array $package): string {
-        // Checked first: a critical Craft/plugin update (sourced from
-        // Craft's own update feed, see Bouy's `StatusService::
-        // updatesByPackageName()`) is kind-aware (e.g. "Patch security
-        // update") whenever the version jump can be classified, same as
-        // any other update badge here. OSV vulnerabilities get
-        // their own dedicated column (`vulnerabilitiesCellHtml()`) rather
-        // than showing here too — this column is update-availability
-        // only, that one is current exposure only, no duplication between
-        // the two.
-        if (!empty($package['craftCritical'])) {
-            $kind = ($package['latestVersion'] ?? null) !== null
-                ? $this->packageUpdateKind($package['version'], $package['latestVersion'])
-                : null;
+        $isCritical = $this->packageIsCritical($package);
+        $chips = [];
 
-            $label = $kind !== null
-                ? Craft::t('harbour', '{kind} security update', ['kind' => $this->packageUpdateKindLabel($kind)])
-                : Craft::t('harbour', 'Security update');
-
-            return Cp::statusLabelHtml(['color' => Color::Red, 'label' => $label]);
+        if ($isCritical) {
+            $chips[] = Html::tag('span', Cp::statusLabelHtml([
+                'color' => Color::Red,
+                'label' => Craft::t('harbour', 'Critical'),
+            ]), ['class' => 'harbour-critical-chip']);
         }
 
         if ($this->isOutdatedDirect($package)) {
@@ -1814,14 +1894,41 @@ class MonitorsController extends Controller {
                 default => Color::Orange,
             };
 
-            return Cp::statusLabelHtml(['color' => $color, 'label' => $label]);
+            $chips[] = Cp::statusLabelHtml(['color' => $color, 'label' => $label]);
+        } elseif (!$isCritical && !empty($package['direct'])) {
+            $chips[] = Cp::statusLabelHtml(['color' => Color::Teal, 'label' => Craft::t('harbour', 'Up to date')]);
         }
 
-        if (!empty($package['direct'])) {
-            return Cp::statusLabelHtml(['color' => Color::Teal, 'label' => Craft::t('harbour', 'Up to date')]);
-        }
+        if ($chips === []) return '';
+        if (count($chips) === 1) return $chips[0];
 
-        return '';
+        // No `registerSharedCss()` call here, unlike `Monitor::
+        // updatesBadgeHtml()`'s own version of this wrapper — this runs
+        // inside `actionPackages()`'s JSON response, which can't inject
+        // a `<link>` tag into any page. `actionSoftware()` already calls
+        // `registerAdminAssets()` (which covers this stylesheet too) on
+        // the real page load that hosts the table making this AJAX call,
+        // same reasoning `Vulnerabilities::registerSlideoutJs()`'s own
+        // docblock gives for binding its listener there instead of here.
+        return Html::tag('div', implode('', $chips), ['class' => 'harbour-update-chips']);
+    }
+
+    /**
+     * Whether `packageStatusBadgeHtml()` should lead with its "Critical"
+     * chip — a critical Craft/plugin release (`craftCritical`) or any
+     * critical-severity OSV vulnerability already carried on this same
+     * `$package['vulnerabilities']` list the "Vulnerabilities" column
+     * reads (`vulnerabilitiesCellHtml()`). Same tally
+     * `Vulnerabilities::severityCountsFromList()` already gives that
+     * column, read here for just the one tier that matters.
+     *
+     * @param array{vulnerabilities: array, craftCritical?: bool} $package
+     * @return bool
+     */
+    private function packageIsCritical(array $package): bool {
+        if (!empty($package['craftCritical'])) return true;
+
+        return Vulnerabilities::severityCountsFromList($package['vulnerabilities'] ?? [])['critical'] > 0;
     }
 
     /**

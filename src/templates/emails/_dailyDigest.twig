@@ -7,9 +7,9 @@
     {
         date: \Carbon\Carbon,
         monitorsUrl: string,
+        monitorHealth: {total: int, healthy: int, healthyPercent: int, unreachablePercent: int, incompatiblePercent: int},
         unhealthyMonitors: array<int, {monitor: Monitor, status: string, statusLabel: string, statusColorKey: string}>,
-        updatesByMonitor: array<int, {monitor: Monitor, counts: {major: int, minor: int, patch: int}}>,
-        vulnerabilitiesByMonitor: array<int, {monitor: Monitor, counts: {critical: int, high: int, medium: int, low: int, unknown: int}}>,
+        updatesByMonitor: array<int, {monitor: Monitor, counts: {major: int, minor: int, patch: int}, isCritical: bool}>,
         incidentsByMonitor: array<int, {monitor: Monitor, incidentsUrl: string, incidents: array}>,
         downtimeByMonitor: array<int, {monitor: Monitor, uptimeUrl: string, episodes: array, totalDowntimeSeconds: int}>,
     }
@@ -22,17 +22,10 @@
         amber: { bg: '#fef3c7', text: '#92400e' },
         violet: { bg: '#ede9fe', text: '#5b21b6' },
         gray: { bg: '#f3f4f6', text: '#374151' },
+        criticalSolid: { bg: '#dc2626', text: '#ffffff' },
     } -%}
     {%- set c = colors[colorKey] ?? colors.gray -%}
     <span style="display: inline-block; padding: 2px 8px; border-radius: 10px; background-color: {{ c.bg }}; color: {{ c.text }}; font-size: 11px; font-weight: 600; white-space: nowrap; line-height: 16px;">{{ label }}</span>
-{% endmacro %}
-
-{% macro severityColorKey(tier) %}
-    {%- if tier == 'critical' -%}red
-    {%- elseif tier == 'high' -%}orange
-    {%- elseif tier == 'medium' -%}amber
-    {%- else -%}gray
-    {%- endif -%}
 {% endmacro %}
 
 {% macro duration(seconds) %}
@@ -43,6 +36,38 @@
 {% endmacro %}
 
 {% macro monitorLink(monitor) %}<a href="{{ monitor.cpEditUrl() }}" style="color: #2563eb; text-decoration: underline; font-weight: 600;">{{ monitor.title }}</a>{% endmacro %}
+
+{# Table-cell segments rather than a real chart — no SVG/canvas/JS
+   survives the major mail clients, but a fixed-height row of colored
+   `<td>`s sized by `width="X%"` is the one "bar chart" technique Outlook's
+   Word engine renders the same as everything else. Same `red`/`violet`
+   `unhealthyMonitors` below colors "Unreachable"/"Incompatible" with —
+   two different problems (the site is actually down, vs. it answered but
+   Harbour can't trust its report's shape), so the bar says which rather
+   than collapsing both into one "unhealthy" tone. A `0%` segment is
+   dropped entirely rather than emitted as a 0%-wide `<td>` some clients
+   still give a sliver of width to.
+
+   Colors are the literal hex Craft's own CP ships as `--teal-400`/
+   `--red-400`/`--violet-400` (see `vendor/craftcms/cms/src/web/assets/
+   cp/dist/css/cp.css`) — a shade lighter than the `-600`s `criticalSolid`
+   (this file) and `red`/`violet` (`Cp::statusLabelHtml()`, via
+   `statusColorKey` below) already use, so the bar reads as the same
+   family just softer, not a palette of its own. Literal values, not
+   `var(--teal-400)`, because email clients (Outlook's Word engine
+   especially) don't resolve CSS custom properties at all. Same `8px`
+   corner radius `tableCardStyle`'s own cards use, rather than a fully
+   pill-shaped bar, so it reads as the same card language as every table
+   below it. #}
+{% macro healthBar(healthyPercent, unreachablePercent, incompatiblePercent) %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-radius: 8px; overflow: hidden; margin-bottom: 10px;">
+        <tr>
+            {% if healthyPercent > 0 %}<td width="{{ healthyPercent }}%" style="background-color: #2dd4bf; font-size: 1px; line-height: 28px;">&nbsp;</td>{% endif %}
+            {% if unreachablePercent > 0 %}<td width="{{ unreachablePercent }}%" style="background-color: #f87171; font-size: 1px; line-height: 28px;">&nbsp;</td>{% endif %}
+            {% if incompatiblePercent > 0 %}<td width="{{ incompatiblePercent }}%" style="background-color: #a78bfa; font-size: 1px; line-height: 28px;">&nbsp;</td>{% endif %}
+        </tr>
+    </table>
+{% endmacro %}
 
 {% import _self as digestMacros %}
 
@@ -68,6 +93,14 @@
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr><td style="{{ heading2Style }} padding-bottom: 12px;">{{ "Monitor health"|t('harbour') }}</td></tr>
             </table>
+
+            {% if digest.monitorHealth.total > 0 %}
+                {{ digestMacros.healthBar(digest.monitorHealth.healthyPercent, digest.monitorHealth.unreachablePercent, digest.monitorHealth.incompatiblePercent) }}
+                <p style="margin: 0 0 16px 0; font-size: 13px; color: {{ mutedColor }};">
+                    <strong style="color: {{ textColor }}; font-size: 14px;">{{ digest.monitorHealth.healthyPercent }}%</strong>
+                    {{ "healthy ({healthy}/{total})"|t('harbour', { healthy: digest.monitorHealth.healthy, total: digest.monitorHealth.total }) }}
+                </p>
+            {% endif %}
 
             {% if digest.unhealthyMonitors|length == 0 %}
                 <p style="{{ emptyStateStyle }}">{{ "All monitors are healthy."|t('harbour') }}</p>
@@ -113,6 +146,7 @@
                         <tr>
                             <td style="{{ cellStyle }}">{{ digestMacros.monitorLink(row.monitor) }}</td>
                             <td style="{{ cellStyle }}">
+                                {% if row.isCritical %}{{ digestMacros.pill("Critical"|t('harbour'), 'criticalSolid') }}&nbsp;{% endif %}
                                 {% if row.counts.major > 0 %}{{ digestMacros.pill(row.counts.major ~ ' major', 'red') }}&nbsp;{% endif %}
                                 {% if row.counts.minor > 0 %}{{ digestMacros.pill(row.counts.minor ~ ' minor', 'orange') }}&nbsp;{% endif %}
                                 {% if row.counts.patch > 0 %}{{ digestMacros.pill(row.counts.patch ~ ' patch', 'gray') }}&nbsp;{% endif %}
@@ -126,40 +160,14 @@
 
     <tr><td style="background-color: {{ containerBg }};"><hr style="{{ dividerStyle }}"></td></tr>
 
-    {# ---- Vulnerabilities ---- #}
-    <tr>
-        <td style="{{ sectionPadding }} background-color: {{ containerBg }};">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr><td style="{{ heading2Style }} padding-bottom: 12px;">{{ "Known vulnerabilities"|t('harbour') }}</td></tr>
-            </table>
-
-            {% if digest.vulnerabilitiesByMonitor|length == 0 %}
-                <p style="{{ emptyStateStyle }}">{{ "No known vulnerabilities."|t('harbour') }}</p>
-            {% else %}
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ tableCardStyle }}">
-                    <tr>
-                        <th style="{{ tableHeaderStyle }}">{{ "Monitor"|t('harbour') }}</th>
-                        <th style="{{ tableHeaderStyle }}">{{ "Breakdown"|t('harbour') }}</th>
-                    </tr>
-                    {% for row in digest.vulnerabilitiesByMonitor %}
-                        {% set cellStyle = tableCellStyle ~ (loop.last ? ' border-bottom: none;' : '') %}
-                        <tr>
-                            <td style="{{ cellStyle }}">{{ digestMacros.monitorLink(row.monitor) }}</td>
-                            <td style="{{ cellStyle }}">
-                                {% for tier, count in row.counts %}
-                                    {% if count > 0 %}{{ digestMacros.pill(count ~ ' ' ~ tier, digestMacros.severityColorKey(tier)) }}&nbsp;{% endif %}
-                                {% endfor %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </table>
-            {% endif %}
-        </td>
-    </tr>
-
-    <tr><td style="background-color: {{ containerBg }};"><hr style="{{ dividerStyle }}"></td></tr>
-
     {# ---- Open incidents ---- #}
+    {# One flat table, one row per incident (monitor repeated per row) —
+       same single-table-per-section shape every other section here uses,
+       rather than a separate bordered card per monitor with its own
+       "monitor name" row stacked directly above its own `<th>` row: two
+       headers sharing one hairline border read as a mistake, not a
+       deliberate layout, and made the inner table's own corners/borders
+       collide with the outer card's. #}
     <tr>
         <td style="{{ sectionPadding }} background-color: {{ containerBg }};">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -169,39 +177,29 @@
             {% if digest.incidentsByMonitor|length == 0 %}
                 <p style="{{ emptyStateStyle }}">{{ "No unresolved incidents."|t('harbour') }}</p>
             {% else %}
-                {% for group in digest.incidentsByMonitor %}
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ tableCardStyle }} margin-bottom: 16px;">
-                        <tr>
-                            <td style="padding: 12px 16px 8px 16px;">
-                                <a href="{{ group.incidentsUrl }}" style="color: {{ linkColor }}; text-decoration: underline; font-weight: 600; font-size: 13px;">{{ group.monitor.title }}</a>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="padding: 0 16px 12px 16px;">
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                                    <tr>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Exception"|t('harbour') }}</th>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0;">{{ "Events"|t('harbour') }}</th>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0; white-space: nowrap;">{{ "First seen"|t('harbour') }}</th>
-                                        <th style="{{ tableHeaderStyle }} padding-left: 0; white-space: nowrap;">{{ "Last seen"|t('harbour') }}</th>
-                                    </tr>
-                                    {% for incident in group.incidents %}
-                                        {% set cellStyle = tableCellStyle ~ ' padding-left: 0;' ~ (loop.last ? ' border-bottom: none;' : '') %}
-                                        <tr>
-                                            <td style="{{ cellStyle }}">
-                                                <a href="{{ incident.url }}" style="color: {{ linkColor }}; text-decoration: underline; font-weight: 600;">{{ incident.exceptionClass }}</a>
-                                                {% if incident.message %}<div style="color: {{ mutedColor }}; font-size: 12px; margin-top: 2px;">{{ incident.message|slice(0, 140) }}</div>{% endif %}
-                                            </td>
-                                            <td style="{{ cellStyle }}">{{ incident.occurrenceCount ?? 1 }}</td>
-                                            <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ incident.firstSeenLabel }}</td>
-                                            <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ incident.lastSeenLabel }}</td>
-                                        </tr>
-                                    {% endfor %}
-                                </table>
-                            </td>
-                        </tr>
-                    </table>
-                {% endfor %}
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="{{ tableCardStyle }}">
+                    <tr>
+                        <th style="{{ tableHeaderStyle }}">{{ "Monitor"|t('harbour') }}</th>
+                        <th style="{{ tableHeaderStyle }}">{{ "Exception"|t('harbour') }}</th>
+                        <th style="{{ tableHeaderStyle }}">{{ "Events"|t('harbour') }}</th>
+                        <th style="{{ tableHeaderStyle }} white-space: nowrap;">{{ "Last seen"|t('harbour') }}</th>
+                    </tr>
+                    {% for group in digest.incidentsByMonitor %}
+                        {% set groupLoop = loop %}
+                        {% for incident in group.incidents %}
+                            {% set cellStyle = tableCellStyle ~ (groupLoop.last and loop.last ? ' border-bottom: none;' : '') %}
+                            <tr>
+                                <td style="{{ cellStyle }}"><a href="{{ group.incidentsUrl }}" style="color: {{ linkColor }}; text-decoration: underline; font-weight: 600;">{{ group.monitor.title }}</a></td>
+                                <td style="{{ cellStyle }} word-break: break-all; overflow-wrap: anywhere;">
+                                    <a href="{{ incident.url }}" style="color: {{ linkColor }}; text-decoration: underline; font-weight: 600;">{{ incident.exceptionClass }}</a>
+                                    {% if incident.message %}<div style="color: {{ mutedColor }}; font-size: 12px; margin-top: 2px;">{{ incident.message|slice(0, 140) }}</div>{% endif %}
+                                </td>
+                                <td style="{{ cellStyle }}">{{ incident.occurrenceCount ?? 1 }}</td>
+                                <td style="{{ cellStyle }} color: {{ mutedColor }}; white-space: nowrap;">{{ incident.lastSeenLabel }}</td>
+                            </tr>
+                        {% endfor %}
+                    {% endfor %}
+                </table>
             {% endif %}
         </td>
     </tr>
@@ -238,7 +236,7 @@
                                     {% for episode in group.episodes %}
                                         {% set cellStyle = tableCellStyle ~ ' padding-left: 0;' ~ (loop.last ? ' border-bottom: none;' : '') %}
                                         <tr>
-                                            <td style="{{ cellStyle }} color: {{ mutedColor }};">
+                                            <td style="{{ cellStyle }} color: {{ mutedColor }}; word-break: break-all; overflow-wrap: anywhere;">
                                                 {{ episode.failureStage }}{{ episode.httpStatus ? ' (HTTP ' ~ episode.httpStatus ~ ')' : '' }}
                                                 {% if episode.message %}<div style="font-size: 12px; margin-top: 2px;">{{ episode.message|slice(0, 140) }}</div>{% endif %}
                                             </td>

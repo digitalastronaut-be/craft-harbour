@@ -34,7 +34,9 @@ use digitalastronaut\craftharbour\fieldlayoutelements\MonitorDashboardField;
 use digitalastronaut\craftharbour\fieldlayoutelements\MonitorFieldsField;
 use digitalastronaut\craftharbour\Harbour;
 use digitalastronaut\craftharbour\helpers\IncidentResolutionStatus;
+use digitalastronaut\craftharbour\helpers\PackageUpdates;
 use digitalastronaut\craftharbour\helpers\PlatformSupport;
+use digitalastronaut\craftharbour\helpers\PlatformVersionTracking;
 use digitalastronaut\craftharbour\helpers\Table;
 use digitalastronaut\craftharbour\helpers\Vulnerabilities;
 
@@ -316,26 +318,10 @@ class Monitor extends Element {
     }
 
     /**
-     * Same shape as {@see statuses()} — label + badge color per
-     * `needsAttention` tier, shared by the sources sidebar
-     * ({@see defineSources()}) and the "Updates" badge
-     * ({@see attributeHtml()}).
-     *
-     * @return array
-     */
-    public static function attentionLevels(): array {
-        return [
-            self::ATTENTION_CRITICAL => ['label' => Craft::t('harbour', 'Security update needed'), 'color' => Color::Red],
-            self::ATTENTION_ELEVATED => ['label' => Craft::t('harbour', 'Update needs attention'), 'color' => Color::Orange],
-            self::ATTENTION_NONE => ['label' => Craft::t('harbour', 'None'), 'color' => Color::Gray],
-        ];
-    }
-
-    /**
      * @return string|null
      */
     public function getStatus(): ?string {
-        if ($this->getIsDraft() || $this->archived) return parent::getStatus();
+        if (($this->getIsDraft() && !$this->isProvisionalDraft) || $this->archived) return parent::getStatus();
 
         if (!$this->enabled) return self::STATUS_DISABLED;
 
@@ -362,7 +348,6 @@ class Monitor extends Element {
      */
     protected static function defineSources(string $context): array {
         $statusCounts = static::find()->statusCounts();
-        $attentionCounts = static::find()->needsAttentionCounts();
 
         $sources = [
             [
@@ -371,20 +356,6 @@ class Monitor extends Element {
                 'badgeCount' => (int) static::find()->count(),
             ],
         ];
-
-        $sources[] = ['heading' => Craft::t('harbour', 'Needs attention')];
-
-        foreach ([self::ATTENTION_CRITICAL, self::ATTENTION_ELEVATED] as $handle) {
-            $def = self::attentionLevels()[$handle];
-
-            $sources[] = [
-                'key' => "attention:{$handle}",
-                'label' => $def['label'],
-                'status' => $def['color']->value,
-                'badgeCount' => $attentionCounts[$handle] ?? 0,
-                'criteria' => ['needsAttention' => $handle],
-            ];
-        }
 
         $sources[] = ['heading' => Craft::t('harbour', 'Health')];
 
@@ -428,7 +399,15 @@ class Monitor extends Element {
             'updates' => ['label' => Craft::t('harbour', 'Updates')],
             'vulnerabilities' => ['label' => Craft::t('harbour', 'Vulnerabilities')],
             'unresolvedIncidents' => ['label' => Craft::t('harbour', 'Errors')],
-            'uptime' => ['label' => Craft::t('harbour', 'Uptime')],
+            // "(30d)" — `uptimeHtml()`'s own figure is Bouy's rolling
+            // 30-day number (`report.uptime.percent`), a different window
+            // (and a different computation entirely) from the Uptime
+            // tab's own stat tile, which defaults to the past 90 days
+            // (see `MonitorsController::actionDowntimeStats()`) and lets
+            // an admin pick any range — left unlabeled, the two read as
+            // the same number disagreeing rather than two different
+            // questions.
+            'uptime' => ['label' => Craft::t('harbour', 'Uptime (30d)')],
             'responseTime' => ['label' => Craft::t('harbour', 'AVG response')],
             'phpVersion' => ['label' => Craft::t('harbour', 'PHP')],
             'databaseVersion' => ['label' => Craft::t('harbour', 'Database')],
@@ -463,7 +442,7 @@ class Monitor extends Element {
             'updates' => ['label' => Craft::t('harbour', 'Updates')],
             'vulnerabilities' => ['label' => Craft::t('harbour', 'Vulnerabilities')],
             'unresolvedIncidents' => ['label' => Craft::t('harbour', 'Errors')],
-            'uptime' => ['label' => Craft::t('harbour', 'Uptime')],
+            'uptime' => ['label' => Craft::t('harbour', 'Uptime (30d)')],
             'responseTime' => ['label' => Craft::t('harbour', 'AVG response')],
             'phpVersion' => ['label' => Craft::t('harbour', 'PHP')],
             'databaseVersion' => ['label' => Craft::t('harbour', 'Database')],
@@ -634,23 +613,64 @@ class Monitor extends Element {
      * included (both are already rows in that same package list by the
      * time Bouy counts them — see `Bouy\PackagesService::refresh()`'s
      * merge of Craft's own update feed onto the matching composer
-     * package row). A single green "Up to date" chip when nothing's
-     * pending at all.
+     * package row), plus any PHP/database platform bump (see
+     * {@see getPlatformUpdateBumpCounts()}) folded into the same tally —
+     * the Software tab's own Platform table is a separate table from its
+     * Packages one, but this one column doesn't give platform bumps a
+     * badge of their own, same reasoning `services\DigestService`'s own
+     * "Pending updates" row already follows. A single green "Up to date"
+     * chip when nothing's pending at all.
+     *
+     * Leads with a dark-red "Critical" chip whenever `$needsAttention`
+     * is already `ATTENTION_CRITICAL` — the exact same tier
+     * `PollingService::computeNeedsAttention()` writes (any critical
+     * OSV/NVD vulnerability, composer/npm/platform alike, or any
+     * craft/plugin release Craft's own feed marked critical), not a
+     * second computation of its own. One source of truth for "this
+     * monitor needs action right now" rather than this column
+     * potentially disagreeing with the sources sidebar's own "Security
+     * update needed" source. Shown alongside the major/minor/patch
+     * chips when there both are pending bumps *and* something critical,
+     * and alone (no "Up to date" alongside it) when the critical signal
+     * is purely vulnerability-driven with no version bump pending at all.
      *
      * @return string
      */
     private function updatesBadgeHtml(): string {
         if ($this->getLastReport() === null) return '';
 
-        $counts = $this->getUpdateBumpCounts();
+        $packageCounts = $this->getUpdateBumpCounts();
+        $platformCounts = $this->getPlatformUpdateBumpCounts();
+        $counts = [
+            'major' => $packageCounts['major'] + $platformCounts['major'],
+            'minor' => $packageCounts['minor'] + $platformCounts['minor'],
+            'patch' => $packageCounts['patch'] + $platformCounts['patch'],
+        ];
+        $isCritical = $this->needsAttention === self::ATTENTION_CRITICAL;
 
-        if (array_sum($counts) === 0) {
+        if (array_sum($counts) === 0 && !$isCritical) {
             return Cp::statusLabelHtml(['color' => Color::Teal, 'label' => Craft::t('harbour', 'Up to date')]);
         }
 
         $colors = ['major' => Color::Red, 'minor' => Color::Orange, 'patch' => Color::Gray];
 
         $chips = [];
+
+        // The same `Cp::statusLabelHtml()` chip the three below use —
+        // not a bespoke one — just wrapped in `.harbour-critical-chip`
+        // (admin.scss) so CSS can override its background to a solid
+        // dark red and drop the dot, without touching how every other
+        // `Color::Red` status label renders elsewhere in the CP. Native
+        // `statusLabelHtml()` has no slot for a caller-supplied class on
+        // its own wrapper, so wrapping its output is the only way to
+        // scope that override to just this one chip.
+        if ($isCritical) {
+            $chips[] = Html::tag('span', Cp::statusLabelHtml([
+                'color' => Color::Red,
+                'label' => Craft::t('harbour', 'Critical'),
+            ]), ['class' => 'harbour-critical-chip']);
+        }
+
         foreach (['major', 'minor', 'patch'] as $type) {
             if ($counts[$type] === 0) continue;
 
@@ -685,6 +705,71 @@ class Monitor extends Element {
         $report = $this->getLastReport();
 
         return array_merge(['major' => 0, 'minor' => 0, 'patch' => 0], $report['packages']['updateCounts'] ?? []);
+    }
+
+    /**
+     * This monitor's PHP/database platform components, bumped into the
+     * same major/minor/patch shape {@see getUpdateBumpCounts()} already
+     * returns for Composer/npm/Craft/plugins — both `updatesBadgeHtml()`
+     * and `services\DigestService`'s own "Pending updates" row fold this
+     * straight into that same tally rather than giving platform bumps a
+     * badge of their own. Classified by the same `PackageUpdates::kind()`
+     * every other update badge in this plugin uses, diffed against
+     * whichever of a component's two "newer version" fields `Settings::
+     * $phpVersionTracking`/`$mysqlVersionTracking` picks (see
+     * `PlatformVersionTracking::latestVersionToCompare()`, the same
+     * helper `MonitorsController::actionPlatform()`'s own "Platform"
+     * table reads) — so a newer major/minor line most hosting providers
+     * won't offer for a long time, if ever, never shows up here under
+     * `PATCH` tracking (the default), only an actual same-line patch
+     * does.
+     *
+     * Unlike every other value this element renders, this one needs a
+     * live Bouy fetch: `lastReport`'s own cached `platform.components`
+     * carries `latestVersion` but not `latestPatchVersion` (Bouy only
+     * computes that for its dedicated `/actions/bouy/platform` endpoint,
+     * not the combined status report `PollingService::poll()` reads), so
+     * there's no way to honor `PATCH` tracking from cached data alone.
+     * Cached here for 5 minutes — same `CACHE_DURATION` `DowntimeService`/
+     * `ResponseTimeService` already use for their own live-fetch-backed
+     * values — rather than one live request per element-index row on
+     * every page load.
+     *
+     * A critical platform vulnerability is deliberately not counted here
+     * at all — that's `updatesBadgeHtml()`'s own `$isCritical`, via
+     * `$this->needsAttention` (see `PollingService::
+     * computeNeedsAttention()`), the exact same way a critical *package*
+     * vulnerability never shows up in a bump count either.
+     *
+     * @return array{major: int, minor: int, patch: int}
+     */
+    public function getPlatformUpdateBumpCounts(): array {
+        $zeroCounts = ['major' => 0, 'minor' => 0, 'patch' => 0];
+
+        if ($this->getLastReport() === null) return $zeroCounts;
+
+        return Craft::$app->getCache()->getOrSet(
+            "harbour_platform_update_counts_{$this->id}",
+            function () use ($zeroCounts): array {
+                $report = Harbour::getInstance()->getPlatform()->getReport($this);
+
+                if ($report === null) return $zeroCounts;
+
+                $counts = $zeroCounts;
+
+                foreach ($report['components'] ?? [] as $component) {
+                    $latest = PlatformVersionTracking::latestVersionToCompare($component);
+
+                    if ($latest === null || !version_compare($latest, $component['installedVersion'], '>')) continue;
+
+                    $kind = PackageUpdates::kind($component['installedVersion'], $latest);
+                    if ($kind !== null) $counts[$kind]++;
+                }
+
+                return $counts;
+            },
+            300,
+        );
     }
 
     /**

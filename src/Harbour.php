@@ -71,20 +71,6 @@ class Harbour extends Plugin {
         $nav['url'] = 'harbour';
         $nav['icon'] = '@digitalastronaut/craftharbour/web/assets/icons/anchor.svg';
 
-        if (Craft::$app->getUser()->checkPermission('harbour:manage-monitors')) {
-            $nav['subnav']['monitors'] = [
-                'label' => Craft::t('harbour', 'Monitors'),
-                'url' => 'harbour/monitors',
-            ];
-        }
-
-        if (Craft::$app->getUser()->getIsAdmin()) {
-            $nav['subnav']['settings'] = [
-                'label' => Craft::t('harbour', 'Settings'),
-                'url' => 'harbour/settings',
-            ];
-        }
-
         return $nav;
     }
 

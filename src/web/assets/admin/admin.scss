@@ -10,6 +10,42 @@
 	gap: 6px;
 }
 
+// `display: contents` — a bare `<span>` has no `display` of its own, so
+// as a flex item (`.harbour-update-chips` above) it gets blockified and
+// generates its own box around the `.status-label` it wraps. That box's
+// line-height comes from whatever font context this wrapper inherits
+// (not the tighter `line-height: 1.1` `.status-label` sets on itself),
+// which is just enough taller to stretch every chip in the row to match
+// it (`align-items: stretch` is the flex default) — the 0.79px
+// difference between this chip's siblings and a plain row with no
+// critical chip at all. `display: contents` drops the wrapper's own box
+// entirely so `.status-label` becomes the direct flex item instead,
+// with the exact same box model its siblings already have.
+.harbour-critical-chip {
+	display: contents;
+}
+
+// Overrides the one native `Cp::statusLabelHtml()` chip wrapped in this
+// class (`Monitor::updatesBadgeHtml()`'s "Critical" chip) to a solid
+// red fill with a white dot and white text, rather than the pale
+// 15%-opacity tint plus small colored dot every other status label
+// (including the "major" chip right next to it) renders as — this one
+// has to read as unambiguously more urgent, not just a slightly
+// different hue of the same soft pill. Scoped under
+// `.harbour-critical-chip` so it never touches how `Color::Red` renders
+// anywhere else in the CP.
+.harbour-critical-chip .status-label {
+	background-color: var(--red-600) !important;
+}
+
+.harbour-critical-chip .status-label-text {
+	color: var(--white) !important;
+}
+
+.harbour-critical-chip .status {
+	background-color: var(--white) !important;
+}
+
 .harbour-platform-lines {
 	display: flex;
 	flex-direction: column;

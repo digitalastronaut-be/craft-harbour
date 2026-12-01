@@ -47,9 +47,9 @@ class DigestService extends Component {
      * @return array{
      *     date: Carbon,
      *     monitorsUrl: string,
+     *     monitorHealth: array{total: int, healthy: int, healthyPercent: int, unreachablePercent: int, incompatiblePercent: int},
      *     unhealthyMonitors: array<int, array{monitor: Monitor, status: string, statusLabel: string, statusColorKey: string}>,
-     *     updatesByMonitor: array<int, array{monitor: Monitor, counts: array{major: int, minor: int, patch: int}}>,
-     *     vulnerabilitiesByMonitor: array<int, array{monitor: Monitor, counts: array{critical: int, high: int, medium: int, low: int, unknown: int}}>,
+     *     updatesByMonitor: array<int, array{monitor: Monitor, counts: array{major: int, minor: int, patch: int}, isCritical: bool}>,
      *     incidentsByMonitor: array<int, array{monitor: Monitor, incidentsUrl: string, incidents: array}>,
      *     downtimeByMonitor: array<int, array{monitor: Monitor, uptimeUrl: string, episodes: array, totalDowntimeSeconds: int}>,
      * }
@@ -57,15 +57,23 @@ class DigestService extends Component {
     public function build(): array {
         [$start, $end] = DateRange::resolve(DateRange::RANGE_TODAY);
 
+        $totalMonitors = 0;
+        $healthyMonitors = 0;
+        $unreachableMonitors = 0;
+        $incompatibleMonitors = 0;
         $unhealthyMonitors = [];
         $updatesByMonitor = [];
-        $vulnerabilitiesByMonitor = [];
         $incidentsByMonitor = [];
         $downtimeByMonitor = [];
 
         foreach (Monitor::find()->all() as $monitor) {
             /** @var Monitor $monitor */
             $status = $monitor->getStatus();
+            $totalMonitors++;
+
+            if ($status === Monitor::STATUS_HEALTHY) $healthyMonitors++;
+            if ($status === Monitor::STATUS_UNREACHABLE) $unreachableMonitors++;
+            if ($status === Monitor::STATUS_INCOMPATIBLE) $incompatibleMonitors++;
 
             if (in_array($status, [Monitor::STATUS_UNREACHABLE, Monitor::STATUS_INCOMPATIBLE], true)) {
                 $unhealthyMonitors[] = [
@@ -76,14 +84,40 @@ class DigestService extends Component {
                 ];
             }
 
-            $updateCounts = $monitor->getUpdateBumpCounts();
-            if (array_sum($updateCounts) > 0) {
-                $updatesByMonitor[] = ['monitor' => $monitor, 'counts' => $updateCounts];
-            }
+            // Incompatible means Bouy answered with a `bouy.apiVersion` this
+            // Harbour can't parse (see `STATUS_INCOMPATIBLE`'s own docblock),
+            // so every section below would only be reading whatever stale
+            // `lastReport`/`lastIncidents` predate that — stale enough to be
+            // misleading in a dated daily summary. The health section above
+            // already surfaces the monitor itself; nothing else about it is
+            // trustworthy enough to report on today.
+            if ($status === Monitor::STATUS_INCOMPATIBLE) continue;
 
-            $vulnerabilityCounts = $monitor->getVulnerabilitySeverityCounts();
-            if (array_sum($vulnerabilityCounts) > 0) {
-                $vulnerabilitiesByMonitor[] = ['monitor' => $monitor, 'counts' => $vulnerabilityCounts];
+            // Platform (PHP/database) bumps counted the exact same
+            // major/minor/patch way package bumps already are, and folded
+            // into the same tally — the element index's own "Updates"
+            // column doesn't give the Platform table's bumps a badge of
+            // their own either, so this digest doesn't either. Same
+            // `Monitor::getPlatformUpdateBumpCounts()` that column reads,
+            // not a second computation of its own.
+            $packageCounts = $monitor->getUpdateBumpCounts();
+            $platformCounts = $monitor->getPlatformUpdateBumpCounts();
+            $counts = [
+                'major' => $packageCounts['major'] + $platformCounts['major'],
+                'minor' => $packageCounts['minor'] + $platformCounts['minor'],
+                'patch' => $packageCounts['patch'] + $platformCounts['patch'],
+            ];
+
+            // Same `$isCritical` signal `Monitor::updatesBadgeHtml()` leads
+            // its chip with, and the same reason a monitor qualifies here
+            // even with zero pending bumps: a vulnerability-driven critical
+            // with no version bump yet available is still worth a row.
+            // Already covers a critical platform vulnerability too — see
+            // `PollingService::computeNeedsAttention()`.
+            $isCriticalUpdate = $monitor->needsAttention === Monitor::ATTENTION_CRITICAL;
+
+            if (array_sum($counts) > 0 || $isCriticalUpdate) {
+                $updatesByMonitor[] = ['monitor' => $monitor, 'counts' => $counts, 'isCritical' => $isCriticalUpdate];
             }
 
             $incidents = $this->unresolvedIncidents($monitor);
@@ -109,9 +143,33 @@ class DigestService extends Component {
         return [
             'date' => $start,
             'monitorsUrl' => UrlHelper::cpUrl('harbour/monitors'),
+            // Three whole-number percentages behind the "Monitor health"
+            // section's bar chart — healthy/unreachable/incompatible,
+            // same three-way split `$unhealthyMonitors` below already
+            // carries (and the same `red`/`violet` it colors them),
+            // rather than only the binary healthy-vs-not this used to
+            // collapse to: unreachable and incompatible read as two
+            // different problems to a maintainer (the site is actually
+            // down, vs. it answered but Harbour can't trust its report's
+            // shape), and the bar should say which.
+            //
+            // Rounding `unreachable`/`incompatible` independently and
+            // handing `healthy` the remainder (rather than rounding all
+            // three) is what guarantees the three widths always sum to
+            // exactly 100 — the one property that actually matters for a
+            // row of `<td width="X%">`s, exact per-tier accuracy doesn't.
+            // `0` throughout for `$totalMonitors === 0` rather than a
+            // division-by-zero NAN; the section guards on `total > 0`
+            // before rendering the bar at all, so these go unused then.
+            'monitorHealth' => [
+                'total' => $totalMonitors,
+                'healthy' => $healthyMonitors,
+                'healthyPercent' => $totalMonitors > 0 ? max(0, 100 - (int) round($unreachableMonitors / $totalMonitors * 100) - (int) round($incompatibleMonitors / $totalMonitors * 100)) : 0,
+                'unreachablePercent' => $totalMonitors > 0 ? (int) round($unreachableMonitors / $totalMonitors * 100) : 0,
+                'incompatiblePercent' => $totalMonitors > 0 ? (int) round($incompatibleMonitors / $totalMonitors * 100) : 0,
+            ],
             'unhealthyMonitors' => $unhealthyMonitors,
             'updatesByMonitor' => $updatesByMonitor,
-            'vulnerabilitiesByMonitor' => $vulnerabilitiesByMonitor,
             'incidentsByMonitor' => $incidentsByMonitor,
             'downtimeByMonitor' => $downtimeByMonitor,
         ];
@@ -138,18 +196,16 @@ class DigestService extends Component {
             static fn(array $incident): bool => ($incident['resolutionStatus'] ?? IncidentResolutionStatus::UNRESOLVED) === IncidentResolutionStatus::UNRESOLVED,
         );
 
-        // `url`/`firstSeenLabel`/`lastSeenLabel` aren't something Bouy's
-        // own incident payload carries (it knows nothing about Harbour's
-        // CP routes or this plugin's own relative-time formatting) —
-        // stamped on here so the email template stays pure presentation
-        // and agrees with the CP's own "Error monitoring" table on what
-        // "human format" means (see `RelativeTime::ago()`'s own
-        // docblock).
+        // `url`/`lastSeenLabel` aren't something Bouy's own incident
+        // payload carries (it knows nothing about Harbour's CP routes or
+        // this plugin's own relative-time formatting) — stamped on here
+        // so the email template stays pure presentation and agrees with
+        // the CP's own "Error monitoring" table on what "human format"
+        // means (see `RelativeTime::ago()`'s own docblock).
         return array_values(array_map(
             static fn(array $incident): array => [
                 ...$incident,
                 'url' => UrlHelper::cpUrl("harbour/monitors/{$monitor->id}/incidents/{$incident['fingerprint']}"),
-                'firstSeenLabel' => RelativeTime::ago($incident['firstOccurredAt'] ?? null),
                 'lastSeenLabel' => RelativeTime::ago($incident['lastOccurredAt'] ?? null),
             ],
             $unresolved,

@@ -36,7 +36,7 @@ use Throwable;
 class PlatformService extends Component {
     /**
      * @param Monitor $monitor
-     * @return array{components: array<int, array{product: string, label: string, installedVersion: string, latestVersion: string|null, cycle: string|null, eol: string|false|null, status: string, vulnerabilities: array{count: int, criticalCount: int, highCount: int, mediumCount: int, lowCount: int, unknownCount: int}}>}|null `null` if Bouy couldn't be reached or returned something unparseable.
+     * @return array{components: array<int, array{product: string, label: string, installedVersion: string, latestVersion: string|null, latestPatchVersion: string|null, cycle: string|null, eol: string|false|null, status: string, vulnerabilities: array{count: int, criticalCount: int, highCount: int, mediumCount: int, lowCount: int, unknownCount: int}}>}|null `null` if Bouy couldn't be reached or returned something unparseable.
      */
     public function getReport(Monitor $monitor): ?array {
         try {

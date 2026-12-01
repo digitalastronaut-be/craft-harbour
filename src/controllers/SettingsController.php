@@ -17,6 +17,7 @@ use craft\web\Controller;
 use craft\web\Response;
 
 use digitalastronaut\craftharbour\Harbour;
+use digitalastronaut\craftharbour\helpers\PlatformVersionTracking;
 
 /**
  * Class SettingsController
@@ -41,6 +42,7 @@ class SettingsController extends Controller {
         return $this->renderTemplate('harbour/pages/_settings.twig', [
             'plugin' => $plugin,
             'settings' => $plugin->getSettings(),
+            'platformVersionTrackingOptions' => PlatformVersionTracking::options(),
         ]);
     }
 
