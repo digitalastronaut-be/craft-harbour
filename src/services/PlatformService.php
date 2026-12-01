@@ -41,7 +41,7 @@ class PlatformService extends Component {
     public function getReport(Monitor $monitor): ?array {
         try {
             $response = Craft::createGuzzleClient()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/platform', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'timeout' => 10,
             ]);
 

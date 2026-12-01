@@ -116,7 +116,7 @@ class ResponseTimeService extends Component {
             if ($source !== null) $query['source'] = $source;
 
             $response = $this->client()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/response-times', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'query' => $query,
                 'timeout' => 10,
             ]);

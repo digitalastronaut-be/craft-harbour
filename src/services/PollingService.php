@@ -74,7 +74,7 @@ class PollingService extends Component {
 
         try {
             $response = $this->client()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/status', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'timeout' => 10,
             ]);
 
@@ -258,7 +258,7 @@ class PollingService extends Component {
 
         try {
             $this->client()->post(rtrim($monitor->baseUrl, '/') . '/actions/bouy/downtime/report', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'json' => [
                     'startedAt' => $outage['startedAt'],
                     'endedAt' => Db::prepareDateForDb($checkedAt),
@@ -308,7 +308,7 @@ class PollingService extends Component {
     public function pollIncidents(Monitor $monitor): void {
         try {
             $response = $this->client()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/incidents', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'timeout' => 10,
             ]);
 
@@ -339,7 +339,7 @@ class PollingService extends Component {
     public function setIncidentStatus(Monitor $monitor, string $fingerprint, string $resolutionStatus): bool {
         try {
             $this->client()->post(rtrim($monitor->baseUrl, '/') . '/actions/bouy/incidents/set-resolution-status', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'json' => ['fingerprint' => $fingerprint, 'resolutionStatus' => $resolutionStatus],
                 'timeout' => 10,
             ]);

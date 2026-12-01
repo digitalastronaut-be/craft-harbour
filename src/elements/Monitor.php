@@ -198,6 +198,23 @@ class Monitor extends Element {
     }
 
     /**
+     * Headers every outbound call to this monitor's Bouy endpoints sends
+     * the key on. Deliberately not `Authorization: Bearer` — most shared
+     * hosts strip that header before PHP ever sees it unless
+     * `PassCGIHeaders`/`CGIPassAuth` is enabled, something this plugin's
+     * admin has no control over on the *monitored* site. `X-Bouy-Api-Key`
+     * is a plain custom header, which hosts don't strip the same way, so
+     * it's the only one sent. The name is duplicated in Bouy's
+     * `ApiKeyService::HEADER` rather than shared, since Harbour and Bouy
+     * are independent packages.
+     *
+     * @return array<string, string>
+     */
+    public function getAuthHeaders(): array {
+        return ['X-Bouy-Api-Key' => $this->getApiKey()];
+    }
+
+    /**
      * @param string|null $value
      * @return void
      */

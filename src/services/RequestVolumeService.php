@@ -78,7 +78,7 @@ class RequestVolumeService extends Component {
     private function fetch(Monitor $monitor, Carbon $start, Carbon $end): ?array {
         try {
             $response = $this->client()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/request-volume', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'query' => [
                     'start' => $start->toIso8601String(),
                     'end' => $end->toIso8601String(),

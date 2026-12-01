@@ -68,7 +68,7 @@ class MaintenanceEventsService extends Component {
     private function fetch(Monitor $monitor, Carbon $start, Carbon $end): ?array {
         try {
             $response = Craft::createGuzzleClient()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/maintenance-events', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'query' => [
                     'start' => $start->toIso8601String(),
                     'end' => $end->toIso8601String(),

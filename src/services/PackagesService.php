@@ -41,7 +41,7 @@ class PackagesService extends Component {
     public function getReport(Monitor $monitor): ?array {
         try {
             $response = Craft::createGuzzleClient()->get(rtrim($monitor->baseUrl, '/') . '/actions/bouy/packages', [
-                'headers' => ['Authorization' => 'Bearer ' . $monitor->getApiKey()],
+                'headers' => $monitor->getAuthHeaders(),
                 'timeout' => 10,
             ]);
 

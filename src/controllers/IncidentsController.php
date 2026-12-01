@@ -53,8 +53,9 @@ class IncidentsController extends Controller {
         $this->requirePostRequest();
 
         $configured = App::parseEnv(Harbour::getInstance()->getSettings()->apiKey);
+        $provided = $this->request->getHeaders()->get('X-Harbour-Api-Key');
 
-        if ($configured === '' || !hash_equals($configured, $this->_bearerToken() ?? '')) {
+        if ($configured === '' || $provided === null || !hash_equals($configured, $provided)) {
             throw new UnauthorizedHttpException('Invalid or missing API key.');
         }
 
@@ -69,16 +70,5 @@ class IncidentsController extends Controller {
         }
 
         return $this->asRaw('')->setStatusCode(204);
-    }
-
-    /**
-     * @return string|null
-     */
-    private function _bearerToken(): ?string {
-        $header = $this->request->getHeaders()->get('Authorization');
-
-        if ($header === null || !str_starts_with($header, 'Bearer ')) return null;
-
-        return substr($header, 7);
     }
 }

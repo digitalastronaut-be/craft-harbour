@@ -28,9 +28,9 @@ class Settings extends Model {
     public string $pluginName = 'Harbour';
 
     /**
-     * Shared secret every Bouy-equipped site must send as
-     * `Authorization: Bearer <apiKey>` when pinging this installation about
-     * an error. One key for every site for now — Harbour has no per-site
+     * Shared secret every Bouy-equipped site must send on the
+     * `X-Harbour-Api-Key` header when pinging this installation about an
+     * error. One key for every site for now — Harbour has no per-site
      * records yet. Supports an environment variable reference via
      * `App::parseEnv()`.
      */
